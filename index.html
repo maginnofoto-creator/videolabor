@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Videolabor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d0d0d">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#121212;--p1:#1b1b1b;--p2:#242424;--p3:#2f2f2f;--ln:#333;--t1:#ededed;--t2:#a8a8a8;--t3:#777;--ac:#4d90fe;--ac2:#9fc1ff;--warn:#f0b35a;--vo:#4d90fe;--mu:#3fb98a;--fx:#e8944a;--top:max(0px,env(safe-area-inset-top));--sl:max(0px,env(safe-area-inset-left));--sr:max(0px,env(safe-area-inset-right));--sb:max(0px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--t1);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{height:40px;padding:0 14px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--t1);background:var(--p2);border:1px solid var(--ln);white-space:nowrap;font-weight:500}
+.btn:hover{background:var(--p3)}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.pri:hover{background:#3b7ef0}
+.btn.sm{height:34px;padding:0 11px;font-size:14px}
+.btn:disabled{opacity:.4;pointer-events:none}
+.ib{width:44px;height:44px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--t2)}
+.ib:hover{background:var(--p2);color:var(--t1)}
+.ib:disabled{opacity:.3;pointer-events:none}
+[hidden]{display:none!important}
+.sel{height:40px;border-radius:10px;background:var(--p2);border:1px solid var(--ln);padding:0 10px;font-size:15px;max-width:240px}
+.chip{height:36px;padding:0 13px;border-radius:18px;border:1px solid var(--ln);color:var(--t2);font-size:14px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--t1);color:#111;border-color:var(--t1)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#top{position:fixed;left:0;right:0;top:0;height:calc(56px + var(--top));padding:var(--top) calc(10px + var(--sr)) 0 calc(14px + var(--sl));display:flex;align-items:center;gap:6px;background:#0d0d0d;border-bottom:1px solid #000;z-index:20}
+.brand{font:600 18px "Inter Tight",Inter,sans-serif;letter-spacing:-.01em;display:flex;align-items:center;gap:9px;margin-right:10px}
+.brand i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#ffd27a,#ff7a59 45%,#4d90fe);display:block}
+.seg{display:flex;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:3px;gap:2px}
+.seg button{height:36px;padding:0 14px;border-radius:9px;color:var(--t2);font-weight:500}
+.seg button.on{background:var(--p3);color:var(--t1)}
+.sp{flex:1}
+#ctools{display:flex;align-items:center;gap:4px}
+@media (max-width:760px){.brand span{display:none}#b-export span{display:none}#b-export{padding:0 12px}#aspect{max-width:110px}}
+
+/* Medien */
+#lib{position:fixed;left:0;right:0;bottom:0;top:calc(56px + var(--top));display:flex;flex-direction:column}
+.lbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px calc(16px + var(--sr)) 10px calc(16px + var(--sl));border-bottom:1px solid var(--ln);background:var(--p1)}
+#lcount{color:var(--t2);font-size:14px;white-space:nowrap}
+#zoom{width:110px;accent-color:var(--ac)}
+#lstat{padding:7px calc(16px + var(--sr)) 7px calc(16px + var(--sl));font-size:13px;color:var(--t2);background:#161616;border-bottom:1px solid var(--ln)}
+#grid{--sz:200px;flex:1;overflow-y:auto;padding:14px calc(16px + var(--sr)) calc(90px + var(--sb)) calc(16px + var(--sl));display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--sz),1fr));gap:12px;align-content:start;overscroll-behavior:contain}
+.tile{position:relative;display:flex;flex-direction:column;gap:5px;text-align:left;border-radius:10px;padding:0;content-visibility:auto;contain-intrinsic-size:auto calc(var(--sz) * .75)}
+.tile .fr{aspect-ratio:16/10;border-radius:10px;background:var(--p1);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .fr.wait{background:linear-gradient(100deg,var(--p1) 30%,var(--p2) 50%,var(--p1) 70%);background-size:300% 100%;animation:sh 1.3s linear infinite}
+@keyframes sh{from{background-position:100% 0}to{background-position:0 0}}
+.tile .fr .bad{font-size:12px;color:var(--t3);padding:10px;text-align:center}
+.tile .fr svg.i{width:40px;height:40px;color:var(--mu)}
+.tile .nm{font-size:12.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.badges{position:absolute;left:6px;bottom:6px;right:6px;display:flex;gap:4px;pointer-events:none;flex-wrap:wrap}
+.bdg{font:600 10.5px Inter,sans-serif;letter-spacing:.03em;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);color:#eee}
+.bdg.r{margin-left:auto}
+.bdg.in{background:var(--ac);color:#fff}
+.tile .num{position:absolute;right:6px;top:6px;width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(0,0,0,.35);font:600 14px Inter,sans-serif;display:flex;align-items:center;justify-content:center;color:#fff}
+.tile.sel .num{background:var(--ac);border-color:var(--ac)}
+.tile.sel .fr{box-shadow:0 0 0 3px var(--ac)}
+.empty{grid-column:1/-1;max-width:780px;margin:5vh auto 0;padding:0 8px}
+.empty h1{font:600 clamp(28px,4vw,42px)/1.08 "Inter Tight",Inter,sans-serif;margin:0 0 12px;letter-spacing:-.02em}
+.empty p{color:var(--t2);font-size:16.5px;margin:0 0 22px;max-width:640px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:22px}
+.opt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:18px;border-radius:14px;background:var(--p1);border:1px solid var(--ln)}
+.opt:hover{border-color:#555;background:var(--p2)}
+.opt b{font-size:16.5px}
+.opt span{color:var(--t2);font-size:14px}
+.opt svg.i{width:26px;height:26px;color:var(--ac2)}
+.opt.main{border-color:var(--ac);background:#16213a}
+.hint{font-size:14px;color:var(--t2);background:var(--p1);border-radius:12px;padding:14px 16px;border:1px solid var(--ln);margin-bottom:12px}
+.hint ol{margin:6px 0 0;padding-left:20px}
+.hint li{margin:3px 0}
+.ver{font-size:12.5px;color:var(--t3);margin-top:18px}
+#selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--sb));z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;background:rgba(24,24,24,.97);border:1px solid var(--ln);border-radius:16px;padding:8px 10px;box-shadow:0 18px 50px rgba(0,0,0,.6);max-width:calc(100% - 24px)}
+#selcount{padding:0 8px;font-weight:600;white-space:nowrap}
+
+/* Schnitt */
+#cut{position:fixed;left:0;right:0;bottom:0;top:calc(56px + var(--top));display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr) auto}
+#stage{grid-row:1;grid-column:1;position:relative;background:#0a0a0a;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#gl{display:block;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#000}
+#stage.frame #gl{outline:2px dashed rgba(255,255,255,.55);outline-offset:3px;cursor:grab}
+.stmsg{position:absolute;left:50%;transform:translateX(-50%);top:14px;max-width:calc(100% - 28px);background:rgba(20,20,20,.94);border:1px solid var(--ln);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--t1);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center}
+.stmsg.warn{border-color:#6b5228;background:#2a2113}
+#stagehint{top:auto;bottom:12px;color:var(--t2);font-size:13px;padding:6px 12px;pointer-events:none}
+#nocl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--t2);text-align:center;padding:20px}
+#nocl b{color:var(--t1);font:600 22px "Inter Tight",Inter,sans-serif}
+#side{grid-row:1;grid-column:2;border-left:1px solid var(--ln);background:var(--p1);display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--ln);overflow-x:auto;scrollbar-width:none;flex:none}
+#tabs button{height:42px;padding:0 12px;border-radius:9px 9px 0 0;color:var(--t2);font-weight:500;font-size:14.5px;white-space:nowrap;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--t1);border-bottom-color:var(--ac)}
+#tabs button.ki{color:#d7b5ff}
+#tabs button.ki.on{border-bottom-color:#b98aff}
+#pane{flex:1;overflow-y:auto;padding:14px 16px 30px;overscroll-behavior:contain}
+.ph{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
+.ph b{font:600 16px "Inter Tight",Inter,sans-serif}
+.ph span{color:var(--t2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--t3);margin:18px 0 8px}
+.sl{margin:4px 0 10px}
+.sl .h{display:flex;justify-content:space-between;font-size:14px;color:var(--t2);margin-bottom:2px}
+.sl .h label{cursor:pointer}
+.sl.nz .h label{color:var(--t1)}
+.sl output{font-variant-numeric:tabular-nums;color:var(--t1)}
+.sl input{width:100%;height:28px;accent-color:var(--ac);margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.row .btn{flex:1 1 auto}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:14.5px}
+.tog input{width:44px;height:24px;accent-color:var(--ac);flex:none}
+.note{font-size:13px;color:var(--t2);margin:8px 0}
+.looks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lk{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--t2);text-align:center}
+.lk canvas{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--p2);display:block}
+.lk.on canvas{box-shadow:0 0 0 3px var(--ac)}
+.lk.on{color:var(--t1)}
+#mini{width:100%;display:block;border-radius:8px;background:#000;touch-action:none;cursor:grab}
+.kfbar{position:relative;height:40px;background:var(--p2);border-radius:8px;margin:8px 0;touch-action:none}
+.kfbar .ph2{position:absolute;top:4px;bottom:4px;width:2px;background:#fff;border-radius:1px}
+.kfbar .kd{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;background:var(--warn);transform:rotate(45deg);border-radius:3px}
+.kfbar .kd.on{background:#fff}
+.aitem{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--ln);margin:6px 0;text-align:left;font-size:14px}
+.aitem.on{border-color:var(--ac);background:#16213a}
+.aitem i{width:10px;height:10px;border-radius:3px;flex:none}
+.aitem span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aitem small{color:var(--t2)}
+textarea.kt{width:100%;min-height:110px;resize:vertical;background:var(--p2);border:1px solid var(--ln);border-radius:12px;padding:12px;font-size:15.5px;line-height:1.4}
+.ktw{position:relative}
+#mic{position:absolute;right:8px;bottom:12px;width:48px;height:48px;border-radius:50%;background:#3a2a55;color:#e5d3ff;display:flex;align-items:center;justify-content:center}
+#mic.rec{background:#d9433b;color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(217,67,59,.25)}}
+.inp{width:100%;height:42px;background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:0 12px}
+.kist{font-size:13.5px;color:var(--t2);margin:8px 0;min-height:20px}
+.kist.err{color:#ff8f86}
+
+#bottom{grid-row:2;grid-column:1/-1;background:#151515;border-top:1px solid #000;padding-bottom:var(--sb)}
+#transport{height:50px;display:flex;align-items:center;gap:6px;padding:0 calc(10px + var(--sr)) 0 calc(10px + var(--sl))}
+#b-play{width:46px;height:40px;border-radius:10px;background:var(--t1);color:#111;display:flex;align-items:center;justify-content:center}
+#b-play svg{width:22px;height:22px}
+#tc{font:500 15px Inter,sans-serif;font-variant-numeric:tabular-nums;color:var(--t1);margin-left:8px;white-space:nowrap}
+#tc small{color:var(--t3)}
+#tlw{position:relative;height:212px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#tl{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#tli{position:relative;height:100%}
+#ruler{position:absolute;left:0;top:0;height:22px;right:0;font-size:11px;color:var(--t3)}
+#ruler span{position:absolute;top:3px;transform:translateX(-50%);white-space:nowrap}
+#ruler i{position:absolute;bottom:0;width:1px;height:5px;background:#555}
+.trk{position:absolute;left:0;right:0}
+.trk.v{top:26px;height:62px}
+.trk.o{top:92px;height:36px}
+.trk.a1{top:132px;height:36px}
+.trk.a2{top:172px;height:36px}
+.tlab{position:absolute;top:50%;transform:translate(-100%,-50%);font-size:11px;color:var(--t3);white-space:nowrap;pointer-events:none}
+.ot{position:absolute;top:0;bottom:0;border-radius:7px;overflow:hidden;background:#1d2533;border:2px solid #000;cursor:pointer}
+.ot.cur{border-color:#8fb3ff}
+.ot.mute{opacity:.4}
+.ot span{position:absolute;left:6px;top:2px;font-size:10px;font-weight:600;color:#fff}
+.ot canvas,.au canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.au span{position:relative}
+.clip.drag,.ot.drag{opacity:.85;z-index:7;box-shadow:0 10px 28px rgba(0,0,0,.7);border-color:var(--warn)}
+.insm{position:absolute;top:22px;height:110px;width:4px;margin-left:-2px;background:var(--warn);border-radius:2px;z-index:8;pointer-events:none}
+.clip{position:absolute;top:0;bottom:0;border-radius:8px;overflow:hidden;background:#2a2f3a;background-size:auto 100%;background-repeat:repeat-x;border:2px solid #000;cursor:pointer}
+.clip .cl{position:absolute;left:6px;top:4px;right:6px;font-size:11px;font-weight:600;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clip .cb{position:absolute;left:6px;bottom:4px;display:flex;gap:3px}
+.clip .cb span{font:600 10px Inter,sans-serif;background:rgba(0,0,0,.65);border-radius:4px;padding:1px 4px}
+.clip.miss{background:repeating-linear-gradient(45deg,#3a2020,#3a2020 8px,#2a1717 8px,#2a1717 16px)}
+.clip.cur{border-color:#fff;z-index:2}
+.au{position:absolute;top:0;bottom:0;border-radius:7px;overflow:hidden;font-size:11px;font-weight:600;padding:0 8px;display:flex;align-items:center;white-space:nowrap;color:#fff;border:2px solid transparent;cursor:pointer}
+.au.voice{background:#24477f}.au.music,.au.file{background:#1d5c48}.au.sfx{background:#7a4a20}
+.au.on{border-color:#fff;z-index:2;touch-action:none}
+.au span{overflow:hidden;text-overflow:ellipsis}
+.hd{position:absolute;top:-2px;bottom:-2px;width:22px;background:#fff;z-index:4;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:ew-resize}
+.hd::after{content:"";width:3px;height:40%;border-radius:2px;background:#111}
+.hd.l{left:-2px;border-radius:7px 0 0 7px}.hd.r{right:-2px;border-radius:0 7px 7px 0}
+#phead{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none;z-index:6;box-shadow:0 0 6px rgba(0,0,0,.8)}
+#phead::before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top-color:#fff}
+#tools{display:flex;gap:6px;padding:8px calc(10px + var(--sr)) 10px calc(10px + var(--sl));overflow-x:auto;scrollbar-width:none;border-top:1px solid #222}
+#tools .btn{height:40px;flex:none}
+#tools .div{width:1px;background:var(--ln);flex:none;margin:4px 2px}
+
+@media (max-width:900px) and (orientation:portrait){
+  #cut{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 40vh auto}
+  #side{grid-row:2;grid-column:1;border-left:0;border-top:1px solid var(--ln)}
+  #bottom{grid-row:3}
+  #tlw{height:176px}
+  .trk.v{height:48px}.trk.o{top:78px;height:28px}.trk.a1{top:110px;height:28px}.trk.a2{top:142px;height:28px}.insm{height:88px}
+}
+@media (max-height:620px) and (orientation:landscape){#tlw{height:176px}.trk.v{height:48px}.trk.o{top:78px;height:28px}.trk.a1{top:110px;height:28px}.trk.a2{top:142px;height:28px}.insm{height:88px}#transport{height:44px}}
+
+/* Dialoge */
+.dlg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.dlg .box{background:var(--p1);border:1px solid var(--ln);border-radius:16px;padding:20px;width:min(520px,100%);max-height:calc(100% - 20px);overflow-y:auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.dlg h2{font:600 22px "Inter Tight",Inter,sans-serif;margin:0 0 6px}
+.dlg .ft{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.fl{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.fl>span{font-size:13.5px;color:var(--t2)}
+.bar{height:8px;background:var(--p3);border-radius:4px;overflow:hidden;margin:14px 0 8px}
+.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+#dn-vid{width:100%;max-height:44vh;border-radius:10px;background:#000;margin-top:10px}
+#toast{position:fixed;left:50%;bottom:calc(24px + var(--sb));transform:translate(-50%,20px);background:#2b2b2b;border:1px solid #444;color:#fff;padding:10px 16px;border-radius:12px;font-size:14.5px;opacity:0;pointer-events:none;transition:.25s;z-index:80;max-width:calc(100% - 32px);text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#players{position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:.01;pointer-events:none;z-index:-1}
+#players video{width:2px;height:2px}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><i></i><span>Videolabor</span></div>
+  <div class="seg" id="vseg"><button data-v="lib" class="on">Medien</button><button data-v="cut">Schnitt</button></div>
+  <span class="sp"></span>
+  <div id="ctools">
+    <button class="ib" id="b-undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="ib" id="b-redo" title="Wiederholen" aria-label="Wiederholen"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <select class="sel" id="aspect" aria-label="Format">
+      <option value="9:16">Hochkant 9:16</option><option value="16:9">Quer 16:9</option><option value="1:1">Quadrat 1:1</option><option value="4:5">Hochformat 4:5</option><option value="orig">Original</option>
+    </select>
+    <button class="btn pri" id="b-export"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span>Exportieren</span></button>
+  </div>
+</header>
+
+<main id="lib">
+  <div class="lbar" id="lbar" hidden>
+    <button class="btn" id="b-more-folder"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Ordner öffnen</button>
+    <button class="btn" id="b-more-files"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Dateien</button>
+    <button class="btn" id="b-clear">Leeren</button>
+    <span class="sp"></span>
+    <div class="chips" id="filt"><button class="chip on" data-f="all">Alle</button><button class="chip" data-f="video">Videos</button><button class="chip" data-f="audio">Musik</button><button class="chip" data-f="in">Im Projekt</button></div>
+    <select class="sel" id="sort" aria-label="Sortierung"><option value="name">Name A–Z</option><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="long">Längste zuerst</option></select>
+    <input type="range" id="zoom" min="130" max="380" value="200" aria-label="Vorschaugröße">
+    <span id="lcount"></span>
+  </div>
+  <div id="lstat" hidden></div>
+  <div id="grid">
+    <div class="empty" id="empty">
+      <h1>Deine Videos, direkt von der Karte oder SSD</h1>
+      <p>Öffne den Ordner deiner GoPro- oder Kamera-Karte. Alle Clips erscheinen als Vorschaubilder. Antippen zum Auswählen, dann ab in die Zeitleiste. Die Originale werden nie kopiert oder verändert.</p>
+      <div id="recent" class="row" hidden></div>
+      <div class="opts">
+        <button class="opt main" id="o-folder"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><b>Ordner öffnen</b><span>Z.&nbsp;B. DCIM auf der SD-Karte oder einen Ordner auf der SSD, samt Unterordnern.</span></button>
+        <button class="opt" id="o-files"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/></svg><b>Einzelne Dateien</b><span>Videos oder Musik über den Dateimanager wählen.</span></button>
+        <button class="opt" id="o-gal"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><b>Aus der Galerie</b><span>Videos, die schon auf dem Tablet liegen.</span></button>
+      </div>
+      <div class="hint"><b>So kommst du an SD-Karte, SSD oder Festplatte</b>
+        <ol>
+          <li>Kartenleser, SSD oder Festplatte per USB-C anstecken.</li>
+          <li>Auf <b>Ordner öffnen</b> tippen, im Android-Fenster oben links das Menü (drei Striche) öffnen und das Laufwerk wählen.</li>
+          <li>Den Ordner antippen (bei der GoPro <b>DCIM/100GOPRO</b>) und <b>Diesen Ordner verwenden</b> bestätigen.</li>
+        </ol>
+      </div>
+      <div class="hint"><b>GoPro-Tipp:</b> Liegen die kleinen <b>.LRV</b>-Dateien mit im Ordner, nutzt das Videolabor sie automatisch als flüssige Vorschau beim Schneiden. Exportiert wird immer aus der vollen Original-Datei. Das hohe 8:7-Format eignet sich perfekt, um daraus Hochkant- und Quervideos zu schneiden.</div>
+      <p class="ver" id="ver1"></p>
+    </div>
+  </div>
+  <div id="selbar" hidden><span id="selcount"></span><button class="btn" id="sel-none">Auswahl aufheben</button><button class="btn pri" id="sel-add">Zur Zeitleiste hinzufügen</button></div>
+  <input type="file" id="in-dir" webkitdirectory multiple hidden>
+  <input type="file" id="in-files" accept="video/*,audio/*,.lrv,.mp4,.mov,.mp3,.m4a,.wav" multiple hidden>
+  <input type="file" id="in-gal" accept="video/*" multiple hidden>
+  <input type="file" id="in-music" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac" hidden>
+</main>
+
+<main id="cut" hidden>
+  <div id="stage">
+    <canvas id="gl" width="405" height="720"></canvas>
+    <div id="nocl" hidden><b>Noch keine Clips in der Zeitleiste</b><span>Wechsle zu <b>Medien</b>, tippe deine Clips an und füge sie hinzu.</span><button class="btn pri" id="nocl-go">Zu den Medien</button></div>
+    <div id="miss" class="stmsg warn" hidden></div>
+    <div id="stagehint" class="stmsg" hidden>Mit dem Finger verschieben, mit zwei Fingern zoomen</div>
+  </div>
+  <aside id="side">
+    <div id="tabs" role="tablist">
+      <button data-t="clip" class="on">Clip</button><button data-t="look">Looks</button><button data-t="color">Farbe</button><button data-t="frame">Ausschnitt</button><button data-t="audio">Audio</button><button data-t="ki" class="ki">KI</button>
+    </div>
+    <div id="pane"></div>
+  </aside>
+  <section id="bottom">
+    <div id="transport">
+      <button id="b-play" aria-label="Abspielen"><svg class="i" viewBox="0 0 24 24" id="ic-play"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg></button>
+      <button class="ib" id="b-start" title="Zum Anfang" aria-label="Zum Anfang"><svg class="i" viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7z"/></svg></button>
+      <span id="tc">00:00.0 <small>/ 00:00.0</small></span>
+      <span class="sp"></span>
+      <button class="ib" id="z-out" title="Zeitleiste verkleinern" aria-label="Verkleinern"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8 11h6"/></svg></button>
+      <button class="ib" id="z-in" title="Zeitleiste vergrößern" aria-label="Vergrößern"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8 11h6M11 8v6"/></svg></button>
+    </div>
+    <div id="tlw"><div id="tl"><div id="tli"></div></div><div id="phead"></div></div>
+    <div id="tools">
+      <button class="btn" id="t-split"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M5 8l-2 4 2 4M19 8l2 4-2 4"/></svg>Teilen</button>
+      <button class="btn" id="t-del"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Löschen</button>
+      <button class="btn" id="t-dup"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>Duplizieren</button>
+      <button class="btn" id="t-left" title="Clip nach vorne"><svg class="i" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>Nach vorne</button>
+      <button class="btn" id="t-right" title="Clip nach hinten">Nach hinten<svg class="i" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+      <span class="div"></span>
+      <button class="btn" id="t-add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Clips</button>
+      <button class="btn" id="t-music"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Musik</button>
+      <button class="btn" id="t-ki" style="color:#d7b5ff"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>KI-Ton</button>
+    </div>
+  </section>
+</main>
+
+<div class="dlg" id="dlg-export" hidden><div class="box">
+  <h2>Video exportieren</h2>
+  <p class="note" id="dx-info"></p>
+  <label class="fl"><span>Auflösung</span><select class="sel" id="dx-res" style="max-width:none"><option value="720">720p (klein, schnell zu teilen)</option><option value="1080" selected>1080p Full HD (Instagram, YouTube)</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
+  <label class="fl"><span>Qualität</span><select class="sel" id="dx-q" style="max-width:none"><option value="0.7">Normal</option><option value="1" selected>Hoch</option><option value="1.8">Maximal (große Datei)</option></select></label>
+  <div class="tog"><label for="dx-mute">Ton während des Exports stumm</label><input type="checkbox" id="dx-mute" checked></div>
+  <p class="note">Der Export läuft in Echtzeit: Ein 1-Minuten-Video braucht etwa 1 Minute. Lass das Videolabor dabei im Vordergrund und das Display an.</p>
+  <div class="ft"><button class="btn" id="dx-cancel">Abbrechen</button><button class="btn pri" id="dx-go">Export starten</button></div>
+</div></div>
+<div class="dlg" id="dlg-busy" hidden><div class="box">
+  <h2 id="bz-t">Wird exportiert …</h2>
+  <div class="bar"><i id="bz-b"></i></div>
+  <p class="note" id="bz-n"></p>
+  <div class="ft"><button class="btn" id="bz-stop">Abbrechen</button></div>
+</div></div>
+<div class="dlg" id="dlg-done" hidden><div class="box">
+  <h2>Fertig</h2>
+  <p class="note" id="dn-info"></p>
+  <video id="dn-vid" controls playsinline></video>
+  <div class="ft"><button class="btn" id="dn-close">Schließen</button><button class="btn" id="dn-share">Teilen</button><button class="btn pri" id="dn-save">Speichern</button></div>
+</div></div>
+<div id="players"></div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+<script>if ("serviceWorker" in navigator) { addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {})); let rl = false; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!rl && window.VL_SAFE_RELOAD && window.VL_SAFE_RELOAD()) { rl = true; location.reload(); } }); }</script>
+</body>
+</html>

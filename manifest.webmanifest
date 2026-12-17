@@ -1,0 +1,17 @@
+{
+  "name": "Videolabor",
+  "short_name": "Videolabor",
+  "description": "Einfacher Videoschnitt mit Looks, Hochkant/Quer-Ausschnitt aus GoPro-Videos und KI-Ton.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121212",
+  "theme_color": "#0d0d0d",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
