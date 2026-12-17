@@ -1,5 +1,5 @@
 // Videolabor: hält die App offline verfügbar. Videos werden hier nie gespeichert oder versendet.
-const CACHE = 'videolabor-v202612172055';
+const CACHE = 'videolabor-v202612172110';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('videolabor-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '17.12.2026, 20:55';
+const APPVER = '17.12.2026, 21:10';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -115,7 +115,7 @@ function tileInner(m) {
   if (m.w) { b.push('<span class="bdg">' + resLabel(m.w, m.h) + ' ' + aspLabel(m.w, m.h) + '</span>'); }
   if (m.proxyOk) b.push('<span class="bdg" title="LRV-Vorschau vorhanden">LRV</span>');
   if (inP) b.push('<span class="bdg in r">im Projekt</span>');
-  return fr + '<div class="badges">' + b.join('') + '</div>' + (m.state !== 'bad' ? '<span class="num">' + (si >= 0 ? si + 1 : '') + '</span>' : '') + '</div><span class="nm">' + esc(m.name) + '</span>';
+  return fr + '<div class="badges">' + b.join('') + '</div>' + (m.state !== 'bad' ? '<span class="num">' + (si >= 0 ? si + 1 : '') + '</span>' : '') + (m.kind === 'video' && m.state === 'ok' ? '<span class="cut" role="button" aria-label="Ausschnitt wählen" title="Ausschnitt wählen"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></span>' : '') + '</div><span class="nm">' + esc(m.name) + '</span>';
 }
 function renderLib() {
   const list = libList(), any = [...M.values()].some(m => !m.ai);
@@ -131,7 +131,9 @@ function renderLib() {
 function updTile(m) { const t = grid.querySelector('.tile[data-k="' + CSS.escape(m.key) + '"]'); if (t) { t.innerHTML = tileInner(m); t.classList.toggle('sel', LIB.sel.includes(m.key)); } }
 function selBar() { const n = LIB.sel.length; $('#selbar').hidden = !n; $('#selcount').textContent = n + ' ausgewählt'; }
 grid.addEventListener('click', e => {
-  const t = e.target.closest('.tile'); if (!t) return; const m = M.get(t.dataset.k); if (!m || m.state === 'bad') return;
+  const t = e.target.closest('.tile'); if (!t) return;
+  if (e.target.closest('.cut')) { const m = M.get(t.dataset.k); if (m) openTrim(m); return; }
+  if (SC.moved) { SC.moved = false; return; } const m = M.get(t.dataset.k); if (!m || m.state === 'bad') return;
   const i = LIB.sel.indexOf(m.key); if (i >= 0) LIB.sel.splice(i, 1); else LIB.sel.push(m.key);
   LIB.sel.forEach(k => updTile(M.get(k))); updTile(m); selBar();
 });
@@ -151,6 +153,76 @@ $('#filt').onclick = e => { const b = e.target.closest('.chip'); if (!b) return;
 $('#sort').value = LIB.sort; $('#sort').onchange = e => { LIB.sort = e.target.value; ls.set('vl:sort', LIB.sort); renderLib(); };
 $('#zoom').value = LIB.size; grid.style.setProperty('--sz', LIB.size + 'px');
 $('#zoom').oninput = e => { LIB.size = +e.target.value; grid.style.setProperty('--sz', LIB.size + 'px'); ls.set('vl:size', LIB.size); };
+
+// ---------- Vorschau durchscrubben (Stift/Maus darüberfahren, Finger waagerecht ziehen) ----------
+const SC = { tile: null, key: null, v: null, pend: null, moved: false, x0: 0 };
+const fastUrl = m => purlOf(m) || urlOf(m);
+function seekV(v, t) { if (v.readyState < 1) { v._pend = t; return; } if (v.seeking) { v._pend = t; return; } v.currentTime = t; }
+function mkScrubVideo(m) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = fastUrl(m); v.addEventListener('loadedmetadata', () => { if (v._pend != null) { const t = v._pend; v._pend = null; v.currentTime = t; } }); v.addEventListener('seeked', () => { if (v._pend != null) { const t = v._pend; v._pend = null; v.currentTime = t; } }); return v; }
+function scrubEnd() { if (!SC.tile) return; SC.tile.querySelectorAll('.scv,.scl,.sct').forEach(x => x.remove()); if (SC.v) { SC.v.removeAttribute('src'); SC.v.load(); } SC.tile = SC.key = SC.v = null; }
+function scrubAt(tile, e) {
+  const m = M.get(tile.dataset.k); if (!m || m.kind !== 'video' || !m.dur || m.state === 'bad' || !m.file) return;
+  const fr = tile.querySelector('.fr'), r = fr.getBoundingClientRect(); const f = clamp((e.clientX - r.left) / r.width, 0, 1);
+  if (SC.key !== m.key) { scrubEnd(); SC.tile = tile; SC.key = m.key; SC.v = mkScrubVideo(m); SC.v.className = 'scv'; fr.appendChild(SC.v); fr.insertAdjacentHTML('beforeend', '<i class="scl"></i><b class="sct"></b>'); }
+  const t = f * m.dur; seekV(SC.v, Math.min(t, m.dur - 0.05));
+  fr.querySelector('.scl').style.left = (f * 100) + '%'; fr.querySelector('.sct').textContent = fmtT(t, false) + ' / ' + fmtT(m.dur, false);
+}
+grid.addEventListener('pointerdown', e => { SC.moved = false; SC.x0 = e.clientX; SC.y0 = e.clientY; });
+grid.addEventListener('pointermove', e => {
+  const tile = e.target.closest('.tile'); if (!tile || !e.target.closest('.fr')) { if (e.pointerType !== 'touch') scrubEnd(); return; }
+  if (e.pointerType === 'touch' && !e.buttons) return;
+  if (e.buttons && Math.abs(e.clientX - SC.x0) > 10) SC.moved = true;
+  if (e.pointerType === 'touch' && Math.abs(e.clientX - SC.x0) < 10) return;
+  scrubAt(tile, e);
+});
+grid.addEventListener('pointerout', e => { if (SC.tile && (!e.relatedTarget || !SC.tile.contains(e.relatedTarget)) && e.pointerType !== 'touch') scrubEnd(); });
+grid.addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(scrubEnd, 700); });
+grid.addEventListener('pointercancel', () => scrubEnd());
+grid.addEventListener('scroll', () => { if (SC.tile) scrubEnd(); }, { passive: true });
+
+// ---------- Ausschnitt in der Großansicht wählen ----------
+const TR = { m: null, a: 0, b: 0, v: null };
+function openTrim(m) {
+  if (!m.dur) { toast('Einen Moment, der Clip wird noch gelesen …'); return; }
+  scrubEnd(); TR.m = m; TR.a = 0; TR.b = m.dur;
+  const v = $('#tr-v'); v.pause(); v.muted = false; v.src = fastUrl(m); TR.v = v; v._pend = null;
+  v.onloadedmetadata = () => { if (v._pend != null) { const t = v._pend; v._pend = null; v.currentTime = t; } };
+  v.onseeked = () => { if (v._pend != null) { const t = v._pend; v._pend = null; v.currentTime = t; } };
+  v.ontimeupdate = trUpd; v.onplay = v.onpause = trUpd;
+  $('#tr-name').textContent = m.name;
+  $('#tr-bar').style.backgroundImage = m.thumb ? 'url(' + m.thumb + ')' : '';
+  $('#dlg-trim').hidden = false; trUpd();
+  setTimeout(() => seekV(v, Math.min(1, m.dur * 0.1)), 50);
+}
+function trUpd() {
+  const m = TR.m, v = TR.v; if (!m) return; const d = m.dur, t = v.currentTime || 0;
+  if (!v.paused && t >= TR.b - 0.03) { v.pause(); v.currentTime = TR.a; }
+  $('#tr-ph').style.left = (t / d * 100) + '%';
+  $('#tr-sel').style.left = (TR.a / d * 100) + '%'; $('#tr-sel').style.width = ((TR.b - TR.a) / d * 100) + '%';
+  $('#tr-t').textContent = fmtT(t) + ' / ' + fmtT(d);
+  $('#tr-info').textContent = 'Ausschnitt: ' + fmtT(TR.a) + ' bis ' + fmtT(TR.b) + ' (' + fmtT(TR.b - TR.a) + ')';
+  $('#tr-play').textContent = v.paused ? 'Abspielen' : 'Pause';
+  if (!v.paused) requestAnimationFrame(trUpd);
+}
+(() => {
+  const bar = $('#tr-bar');
+  const at = e => { const r = bar.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * TR.m.dur; };
+  bar.addEventListener('pointerdown', e => { bar.setPointerCapture(e.pointerId); TR.v.pause(); seekV(TR.v, at(e)); setTimeout(trUpd, 30); });
+  bar.addEventListener('pointermove', e => { if (!TR.m) return; if (e.buttons || e.pointerType === 'pen' || e.pointerType === 'mouse') { if (!TR.v.paused && !e.buttons) return; if (!e.buttons && e.pointerType === 'mouse') return; seekV(TR.v, at(e)); $('#tr-ph').style.left = (at(e) / TR.m.dur * 100) + '%'; $('#tr-t').textContent = fmtT(at(e)) + ' / ' + fmtT(TR.m.dur); } });
+  bar.addEventListener('pointerleave', () => { if (TR.m) setTimeout(trUpd, 60); });
+})();
+$('#tr-play').onclick = () => { const v = TR.v; if (v.paused) { if (v.currentTime < TR.a || v.currentTime >= TR.b - 0.05) v.currentTime = TR.a; v.play().catch(() => {}); } else v.pause(); };
+$('#tr-in').onclick = () => { const t = TR.v.currentTime; TR.a = Math.min(t, TR.b - 0.2); trUpd(); };
+$('#tr-out').onclick = () => { const t = TR.v.currentTime; TR.b = Math.max(t, TR.a + 0.2); trUpd(); };
+$('#tr-reset').onclick = () => { TR.a = 0; TR.b = TR.m.dur; trUpd(); };
+const trClose = () => { $('#dlg-trim').hidden = true; if (TR.v) { TR.v.pause(); TR.v.removeAttribute('src'); TR.v.load(); } TR.m = null; };
+$('#tr-cancel').onclick = trClose;
+$('#tr-add').onclick = () => {
+  const m = TR.m; const c = newClip(m); c.in = TR.a; c.out = TR.b;
+  const L = locate(E.t); const at = P.clips.length ? (L ? L.i + 1 : P.clips.length) : 0;
+  P.clips.splice(at, 0, c); commit(); trClose(); renderLib(); switchView('cut'); requestSeek(starts()[at] + 0.001);
+  toast('Ausschnitt (' + fmtT(c.out - c.in) + ') eingefügt');
+};
 
 // Ordner / Dateien öffnen
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
