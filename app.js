@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '17.12.2026, 21:10';
+const APPVER = '17.12.2026, 21:30';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,7 +15,7 @@ $('#ver1').textContent = 'Videolabor, Version vom ' + APPVER;
 
 // ---------- IndexedDB ----------
 let idb = null;
-const idbReady = new Promise(res => { try { const r = indexedDB.open('videolabor', 2); r.onupgradeneeded = () => { const d = r.result; ['thumbs', 'kv', 'blobs', 'wave'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); }; r.onsuccess = () => { idb = r.result; res(); }; r.onerror = () => res(); } catch (e) { res(); } });
+const idbReady = new Promise(res => { try { const r = indexedDB.open('videolabor', 3); r.onupgradeneeded = () => { const d = r.result; ['thumbs', 'kv', 'blobs', 'wave', 'strips', 'projects'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); }; r.onsuccess = () => { idb = r.result; res(); }; r.onerror = () => res(); } catch (e) { res(); } });
 const idbGet = (st, k) => new Promise(res => { if (!idb) return res(null); try { const q = idb.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } });
 const idbPut = (st, k, v) => { if (!idb) return; try { idb.transaction(st, 'readwrite').objectStore(st).put(v, k); } catch (e) {} };
 const idbDel = (st, k) => { if (!idb) return; try { idb.transaction(st, 'readwrite').objectStore(st).delete(k); } catch (e) {} };
@@ -87,7 +87,7 @@ async function pumpProbe() {
     updTile(m);
     if (P.clips.some(c => c.key === m.key)) { renderTL(); if (!E.playing) requestSeek(E.t); }
   }
-  probing = false; $('#lstat').hidden = true; renderLib();
+  probing = false; $('#lstat').hidden = true; renderLib(); if (!$('#lib').hidden) queueAllStrips();
 }
 
 const ASPS = [[16, 9], [9, 16], [4, 3], [3, 4], [8, 7], [1, 1], [21, 9], [3, 2], [2, 3], [4, 5]];
@@ -114,6 +114,7 @@ function tileInner(m) {
   if (m.dur) b.push('<span class="bdg">' + fmtT(m.dur, false) + '</span>');
   if (m.w) { b.push('<span class="bdg">' + resLabel(m.w, m.h) + ' ' + aspLabel(m.w, m.h) + '</span>'); }
   if (m.proxyOk) b.push('<span class="bdg" title="LRV-Vorschau vorhanden">LRV</span>');
+  if (!m.file) b.push('<span class="bdg">Karte fehlt</span>');
   if (inP) b.push('<span class="bdg in r">im Projekt</span>');
   return fr + '<div class="badges">' + b.join('') + '</div>' + (m.state !== 'bad' ? '<span class="num">' + (si >= 0 ? si + 1 : '') + '</span>' : '') + (m.kind === 'video' && m.state === 'ok' ? '<span class="cut" role="button" aria-label="Ausschnitt wählen" title="Ausschnitt wählen"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></span>' : '') + '</div><span class="nm">' + esc(m.name) + '</span>';
 }
@@ -155,34 +156,81 @@ $('#zoom').value = LIB.size; grid.style.setProperty('--sz', LIB.size + 'px');
 $('#zoom').oninput = e => { LIB.size = +e.target.value; grid.style.setProperty('--sz', LIB.size + 'px'); ls.set('vl:size', LIB.size); };
 
 // ---------- Vorschau durchscrubben (Stift/Maus darüberfahren, Finger waagerecht ziehen) ----------
-const SC = { tile: null, key: null, v: null, pend: null, moved: false, x0: 0 };
+// Pro Clip wird einmal ein Filmstreifen aus 30 kleinen Bildern gebaut und gespeichert. Das Durchfahren zeigt dann nur noch diese Bilder: sofort, ohne Video zu dekodieren.
 const fastUrl = m => purlOf(m) || urlOf(m);
-function seekV(v, t) { if (v.readyState < 1) { v._pend = t; return; } if (v.seeking) { v._pend = t; return; } v.currentTime = t; }
-function mkScrubVideo(m) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = fastUrl(m); v.addEventListener('loadedmetadata', () => { if (v._pend != null) { const t = v._pend; v._pend = null; v.currentTime = t; } }); v.addEventListener('seeked', () => { if (v._pend != null) { const t = v._pend; v._pend = null; v.currentTime = t; } }); return v; }
-function scrubEnd() { if (!SC.tile) return; SC.tile.querySelectorAll('.scv,.scl,.sct').forEach(x => x.remove()); if (SC.v) { SC.v.removeAttribute('src'); SC.v.load(); } SC.tile = SC.key = SC.v = null; }
+function seekV(v, t) { if (v.readyState < 1 || v.seeking) { v._pend = t; return; } v.currentTime = t; }
+const STRIP = new Map(), SN = 30, SW = 160, SH = 100;
+const sOrder = (() => { const o = [], seen = new Set(); for (let st = 16; st >= 1; st /= 2) for (let i = 0; i < SN; i += st) if (!seen.has(i)) { seen.add(i); o.push(i); } return o; })();
+const stripQ = []; let stripBusy = false;
+function stripOf(m) {
+  let s = STRIP.get(m.key);
+  if (!s) { const cv = document.createElement('canvas'); cv.width = SW * SN; cv.height = SH; s = { cv, have: new Uint8Array(SN), n: 0, queued: false }; STRIP.set(m.key, s); loadStrip(m, s); }
+  return s;
+}
+async function loadStrip(m, s) {
+  await idbReady; const b = await idbGet('strips', m.key);
+  if (b) { try { const bmp = await createImageBitmap(b); s.cv.getContext('2d').drawImage(bmp, 0, 0); s.have.fill(1); s.n = SN; scrubRedraw(); return; } catch (e) {} }
+  if (!s.queued) { s.queued = true; stripQ.push([m, s]); pumpStrip(); }
+}
+async function pumpStrip() {
+  if (stripBusy) return; stripBusy = true;
+  while (stripQ.length) {
+    let i = stripQ.findIndex(([m]) => m.key === SC.key); if (i < 0) { if ($('#lib').hidden) break; i = 0; }
+    const [m, s] = stripQ.splice(i, 1)[0];
+    try { await buildStrip(m, s); } catch (e) {}
+  }
+  stripBusy = false;
+}
+async function buildStrip(m, s) {
+  if (!m.file) { s.queued = false; return; }
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = fastUrl(m);
+  try {
+    await waitEv(v, 'loadedmetadata', 20000);
+    const g = s.cv.getContext('2d'), vw = v.videoWidth, vh = v.videoHeight, A = SW / SH; let sw = vw, sh = vh; if (vw / vh > A) sw = vh * A; else sh = vw / A;
+    for (const k of sOrder) {
+      if (s.have[k]) continue;
+      v.currentTime = Math.min(v.duration - 0.05, (k + 0.5) / SN * v.duration); await waitEv(v, 'seeked', 10000);
+      if (v.readyState < 2) await waitEv(v, 'loadeddata', 4000).catch(() => {});
+      g.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, k * SW, 0, SW, SH); s.have[k] = 1; s.n++;
+      if (SC.key === m.key) scrubRedraw();
+    }
+    s.cv.toBlob(b => { if (b) idbPut('strips', m.key, b); }, 'image/jpeg', 0.72);
+  } finally { v.removeAttribute('src'); v.load(); }
+}
+const SC = { tile: null, key: null, f: 0, moved: false, x0: 0, y0: 0 };
+function scrubEnd() { if (!SC.tile) return; SC.tile.querySelectorAll('.scs,.scl,.sct').forEach(x => x.remove()); SC.tile = SC.key = null; }
 function scrubAt(tile, e) {
   const m = M.get(tile.dataset.k); if (!m || m.kind !== 'video' || !m.dur || m.state === 'bad' || !m.file) return;
-  const fr = tile.querySelector('.fr'), r = fr.getBoundingClientRect(); const f = clamp((e.clientX - r.left) / r.width, 0, 1);
-  if (SC.key !== m.key) { scrubEnd(); SC.tile = tile; SC.key = m.key; SC.v = mkScrubVideo(m); SC.v.className = 'scv'; fr.appendChild(SC.v); fr.insertAdjacentHTML('beforeend', '<i class="scl"></i><b class="sct"></b>'); }
-  const t = f * m.dur; seekV(SC.v, Math.min(t, m.dur - 0.05));
-  fr.querySelector('.scl').style.left = (f * 100) + '%'; fr.querySelector('.sct').textContent = fmtT(t, false) + ' / ' + fmtT(m.dur, false);
+  const fr = tile.querySelector('.fr'), r = fr.getBoundingClientRect(); SC.f = clamp((e.clientX - r.left) / r.width, 0, 1);
+  if (SC.key !== m.key) { scrubEnd(); SC.tile = tile; SC.key = m.key; const c = document.createElement('canvas'); c.className = 'scs'; c.width = SW; c.height = SH; c.style.opacity = 0; fr.appendChild(c); fr.insertAdjacentHTML('beforeend', '<i class="scl"></i><b class="sct"></b>'); const s = stripOf(m); if (s.n < SN && !s.queued && !stripBusy) { s.queued = true; stripQ.push([m, s]); } pumpStrip(); }
+  scrubRedraw();
+}
+function scrubRedraw() {
+  if (!SC.tile) return; const m = M.get(SC.key), s = STRIP.get(SC.key), fr = SC.tile.querySelector('.fr'), c = fr && fr.querySelector('.scs'); if (!c || !s || !m) return;
+  let k = Math.round(SC.f * (SN - 1));
+  if (!s.have[k]) { let best = -1, bd = 99; for (let i = 0; i < SN; i++) if (s.have[i] && Math.abs(i - k) < bd) { bd = Math.abs(i - k); best = i; } k = best; }
+  if (k >= 0) { c.getContext('2d').drawImage(s.cv, k * SW, 0, SW, SH, 0, 0, SW, SH); c.style.opacity = 1; }
+  fr.querySelector('.scl').style.left = (SC.f * 100) + '%';
+  fr.querySelector('.sct').textContent = fmtT(SC.f * m.dur, false) + ' / ' + fmtT(m.dur, false) + (s.n < SN ? '  lädt ' + Math.round(s.n / SN * 100) + ' %' : '');
 }
 grid.addEventListener('pointerdown', e => { SC.moved = false; SC.x0 = e.clientX; SC.y0 = e.clientY; });
 grid.addEventListener('pointermove', e => {
   const tile = e.target.closest('.tile'); if (!tile || !e.target.closest('.fr')) { if (e.pointerType !== 'touch') scrubEnd(); return; }
-  if (e.pointerType === 'touch' && !e.buttons) return;
+  if (e.pointerType === 'touch') { if (!e.buttons || Math.abs(e.clientX - SC.x0) < 10) return; }
   if (e.buttons && Math.abs(e.clientX - SC.x0) > 10) SC.moved = true;
-  if (e.pointerType === 'touch' && Math.abs(e.clientX - SC.x0) < 10) return;
   scrubAt(tile, e);
 });
+grid.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const tile = e.target.closest('.tile'); if (tile && e.target.closest('.fr')) scrubAt(tile, e); });
 grid.addEventListener('pointerout', e => { if (SC.tile && (!e.relatedTarget || !SC.tile.contains(e.relatedTarget)) && e.pointerType !== 'touch') scrubEnd(); });
-grid.addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(scrubEnd, 700); });
+grid.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') setTimeout(() => { if (!SC.moved || e.pointerType === 'touch') scrubEnd(); }, 900); });
 grid.addEventListener('pointercancel', () => scrubEnd());
 grid.addEventListener('scroll', () => { if (SC.tile) scrubEnd(); }, { passive: true });
+function queueAllStrips() { for (const m of M.values()) if (m.kind === 'video' && m.file && m.state === 'ok' && m.dur) stripOf(m); pumpStrip(); }
 
 // ---------- Ausschnitt in der Großansicht wählen ----------
 const TR = { m: null, a: 0, b: 0, v: null };
 function openTrim(m) {
+  if (!m.file) { toast('Dieser Clip liegt auf der Karte. Erst den Ordner öffnen.'); return; }
   if (!m.dur) { toast('Einen Moment, der Clip wird noch gelesen …'); return; }
   scrubEnd(); TR.m = m; TR.a = 0; TR.b = m.dur;
   const v = $('#tr-v'); v.pause(); v.muted = false; v.src = fastUrl(m); TR.v = v; v._pend = null;
@@ -269,7 +317,64 @@ const newClip = m => ({ id: uid(), key: m.key, name: m.name, in: 0, out: m.dur, 
 const newProject = () => ({ v: 1, aspect: '9:16', clips: [], audio: [], fadeIO: true, duck: true, origVol: 1 });
 let P = ls.get('vl:proj', null) || newProject();
 let lastSnap = JSON.stringify(P); const hist = [], fut = [];
-function save() { ls.set('vl:proj', P); }
+// ---------- Projekte ----------
+let PID = ls.get('vl:pid', null), saveT = 0;
+function projMedia() {
+  const keys = new Set([...P.clips.map(c => c.key), ...P.audio.map(a => a.key)]), o = {};
+  for (const k of keys) { const m = M.get(k); if (m) o[k] = { name: m.name, path: m.path, size: m.size, mtime: m.mtime, kind: m.kind, dur: m.dur, w: m.w, h: m.h, ai: m.ai || null }; else if (PMEDIA[k]) o[k] = PMEDIA[k]; }
+  return o;
+}
+let PMEDIA = {};
+async function saveProjNow() {
+  if (!PID) return; await idbReady; const old = await idbGet('projects', PID);
+  PMEDIA = projMedia();
+  idbPut('projects', PID, { id: PID, name: P.name || 'Projekt', created: (old && old.created) || Date.now(), updated: Date.now(), data: JSON.parse(JSON.stringify(P)), media: PMEDIA });
+}
+function save() {
+  if (!PID && (P.clips.length || P.audio.length)) { PID = uid(); ls.set('vl:pid', PID); if (!P.name) P.name = 'Projekt vom ' + new Date().toLocaleDateString('de-DE'); projName(); }
+  ls.set('vl:proj', P); clearTimeout(saveT); saveT = setTimeout(saveProjNow, 300);
+}
+function projName() { $('#pname').textContent = P.name || ''; }
+async function openProject(id) {
+  await saveProjNow(); const rec = await idbGet('projects', id); if (!rec) { toast('Projekt nicht gefunden'); return; }
+  pause(); PID = id; ls.set('vl:pid', id); P = rec.data; PMEDIA = rec.media || {};
+  lastSnap = JSON.stringify(P); hist.length = 0; fut.length = 0; undoBtns(); SEL = null; E.t = 0;
+  await registerOffline(PMEDIA); ls.set('vl:proj', P); projName(); afterChange(); switchView(P.clips.length ? 'cut' : 'lib');
+}
+async function registerOffline(media) {
+  for (const [k, mm] of Object.entries(media || {})) {
+    if (M.has(k) || mm.ai) continue;
+    const m = { key: k, ...mm, file: null, state: 'ok', thumb: null }; M.set(k, m);
+    const c = await idbGet('thumbs', k); if (c) { m.thumb = URL.createObjectURL(c.blob); if (!m.dur) { m.dur = c.dur; m.w = c.w; m.h = c.h; } }
+  }
+}
+async function newProj() {
+  const name = (prompt('Name des neuen Projekts, z. B. Offroad Haard:', '') || '').trim(); if (!name) return;
+  await saveProjNow(); pause();
+  PID = uid(); ls.set('vl:pid', PID); P = newProject(); P.name = name; PMEDIA = {};
+  lastSnap = JSON.stringify(P); hist.length = 0; fut.length = 0; undoBtns(); SEL = null; E.t = 0;
+  ls.set('vl:proj', P); await saveProjNow(); projName(); afterChange(); switchView('lib'); toast('Projekt „' + name + '“ angelegt. Jetzt Clips auswählen.');
+}
+async function renderProjects() {
+  await idbReady; await saveProjNow();
+  const list = (await idbAll('projects')).map(([, v]) => v).sort((a, b) => b.updated - a.updated);
+  const g = $('#pgrid');
+  const dt = t => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  g.innerHTML = '<button class="pcard new" data-pnew="1"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><b>Neues Projekt</b></button>' +
+    list.map(p => { const d = p.data || {}; const n = (d.clips || []).length; const dur = (d.clips || []).reduce((a, c) => a + Math.max(0.05, (c.out - c.in) / c.speed), 0);
+      return '<div class="pcard' + (p.id === PID ? ' cur' : '') + '" data-pid="' + p.id + '"><div class="pth" data-pth="' + esc((d.clips && d.clips[0] && d.clips[0].key) || '') + '"></div><div class="pin"><b>' + esc(p.name) + '</b><span>' + n + ' Clips, ' + fmtT(dur, false) + ', ' + esc(d.aspect === 'orig' ? 'Original' : d.aspect || '') + '</span><span>Zuletzt: ' + dt(p.updated) + (p.id === PID ? ' (offen)' : '') + '</span></div><div class="pact"><button class="btn sm pri" data-popen="' + p.id + '">Öffnen</button><button class="btn sm" data-pren="' + p.id + '">Umbenennen</button><button class="btn sm" data-pdel="' + p.id + '">Löschen</button></div></div>'; }).join('');
+  $('#pempty').hidden = list.length > 0;
+  for (const el of g.querySelectorAll('.pth')) { const k = el.dataset.pth; if (!k) continue; const m = M.get(k); let url = m && m.thumb; if (!url) { const c = await idbGet('thumbs', k); if (c) url = URL.createObjectURL(c.blob); } if (url) el.style.backgroundImage = 'url(' + url + ')'; }
+}
+$('#pgrid').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pnew],[data-popen],[data-pren],[data-pdel],.pcard'); if (!b) return; const d = b.dataset;
+  if (d.pnew) return newProj();
+  if (d.pren) { const rec = await idbGet('projects', d.pren); const n = (prompt('Neuer Name:', rec.name) || '').trim(); if (!n) return; if (d.pren === PID) { P.name = n; save(); await saveProjNow(); projName(); } else { rec.name = n; rec.data.name = n; idbPut('projects', rec.id, rec); } setTimeout(renderProjects, 150); return; }
+  if (d.pdel) { const rec = await idbGet('projects', d.pdel); if (!confirm('Projekt „' + rec.name + '“ wirklich löschen? Deine Videos auf der Karte bleiben erhalten.')) return; idbDel('projects', d.pdel); if (d.pdel === PID) { PID = null; ls.set('vl:pid', null); P = newProject(); lastSnap = JSON.stringify(P); hist.length = 0; fut.length = 0; ls.set('vl:proj', P); projName(); afterChange(); } setTimeout(renderProjects, 150); return; }
+  const id = d.popen || d.pid; if (id) { if (id === PID) switchView(P.clips.length ? 'cut' : 'lib'); else openProject(id); }
+});
+$('#pnew2').onclick = () => newProj();
+
 function commit() { const s = JSON.stringify(P); if (s === lastSnap) return; hist.push(lastSnap); if (hist.length > 80) hist.shift(); lastSnap = s; fut.length = 0; save(); undoBtns(); }
 function undoBtns() { $('#b-undo').disabled = !hist.length; $('#b-redo').disabled = !fut.length; }
 function restore(s) { P = JSON.parse(s); lastSnap = s; save(); afterChange(); undoBtns(); }
@@ -527,7 +632,7 @@ function renderTL() {
     const b = []; if (c.speed !== 1) b.push(c.speed + '×'); if (c.look !== 'none') b.push(esc(lookOf(c.look).n)); if (c.kf.length) b.push('Schwenk'); if (c.mute) b.push('stumm');
     const isCur = cur && cur.i === i && (!SEL || SEL.type !== 'audio');
     const L = pad + S[i] * TL.pps + 1, Wd = Math.max(4, cdur(c) * TL.pps - 2);
-    v += '<div class="clip' + (miss ? ' miss' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px;' + (m && m.thumb ? 'background-image:url(' + m.thumb + ')' : '') + '"><span class="cl">' + (miss ? 'Datei fehlt: ' : '') + esc(c.name) + '</span><span class="cb">' + b.map(x => '<span>' + x + '</span>').join('') + '</span>' + (isCur ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>';
+    v += '<div class="clip' + (miss ? ' miss' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px;' + (m && m.thumb ? 'background-image:url(' + m.thumb + ')' : '') + '"><span class="cl">' + (miss ? 'Karte fehlt: ' : '') + esc(c.name) + '</span><span class="cb">' + b.map(x => '<span>' + x + '</span>').join('') + '</span>' + (isCur ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>';
     o += '<div class="ot' + (c.mute || !c.vol || !P.origVol ? ' mute' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px"><canvas data-wk="' + esc(c.key) + '" data-t0="' + c.in + '" data-t1="' + c.out + '"></canvas>' + (c.mute ? '<span>stumm</span>' : '') + '</div>';
   });
   v += '</div>'; o += '</div>';
@@ -636,7 +741,7 @@ tli.addEventListener('pointerdown', e => {
 
 // ---------- Wellenformen ----------
 const WAVE = new Map(); const WRATE = 50; const waveQ = []; let waveBusy = false;
-function wantWave(m) { if (!m || !m.file || WAVE.has(m.key) || m.state === 'bad') return; WAVE.set(m.key, 'busy'); waveQ.push(m); pumpWave(); }
+function wantWave(m) { if (!m || WAVE.has(m.key) || m.state === 'bad') return; if (!m.file) { WAVE.set(m.key, 'offline'); idbReady.then(() => idbGet('wave', m.key)).then(w => { if (w) { WAVE.set(m.key, w); tli.querySelectorAll('canvas[data-wk="' + CSS.escape(m.key) + '"]').forEach(drawWave); } else WAVE.delete(m.key); }); return; } WAVE.set(m.key, 'busy'); waveQ.push(m); pumpWave(); }
 async function pumpWave() {
   if (waveBusy) return; waveBusy = true; await idbReady;
   while (waveQ.length) {
@@ -827,7 +932,7 @@ function paneClip(c) {
     '<div class="sec">Bearbeiten</div><div class="row"><button class="btn" data-act="split">Teilen</button><button class="btn" data-act="dup">Duplizieren</button><button class="btn" data-act="del">Löschen</button></div>' +
     '<div class="sec">Ganzes Projekt</div>' + tog('P.fadeIO', 'Anfang und Ende weich ein- und ausblenden', P.fadeIO) + sl('P.origVol', 'Originalton aller Clips', 0, 1.5, 0.05, P.origVol, 1, FMT.pct) +
     tog('E.useProxy', 'GoPro-LRV als flüssige Vorschau nutzen', E.useProxy) +
-    '<div class="row"><button class="btn" data-act="newproj">Neues Projekt</button></div><p class="ver">Videolabor, Version vom ' + APPVER + '</p>';
+    '<div class="row"><button class="btn" data-act="toproj">Alle Projekte</button></div><p class="ver">Videolabor, Version vom ' + APPVER + '</p>';
 }
 function paneLook(c) {
   return paneHead(c) + '<div class="looks" id="looks">' + LOOKS.map(l => '<button class="lk' + (c.look === l.id ? ' on' : '') + '" data-look="' + l.id + '"><canvas width="120" height="120"></canvas>' + esc(l.n) + '</button>').join('') + '</div>' +
@@ -924,7 +1029,7 @@ pane.addEventListener('click', e => {
     case 'addmusic': $('#in-music').click(); break;
     case 'toki': showTab('ki'); break;
     case 'aplayhead': { const it = P.audio.find(a => SEL && a.id === SEL.id); if (it) { it.start = E.t; commit(); renderTL(); renderPane(); } break; }
-    case 'newproj': if (confirm('Neues, leeres Projekt beginnen? Das aktuelle Projekt wird verworfen (Rückgängig ist möglich).')) { pause(); P = newProject(); commit(); afterChange(); } break;
+    case 'toproj': switchView('proj'); break;
   }
 });
 // Look-Vorschaubilder
@@ -1126,7 +1231,9 @@ $('#dn-share').onclick = async () => { try { await navigator.share({ files: [new
 // ---------- Ansicht, Tastatur, Start ----------
 function switchView(v) {
   $$('#vseg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $('#lib').hidden = v !== 'lib'; $('#cut').hidden = v !== 'cut';
+  $('#lib').hidden = v !== 'lib'; $('#cut').hidden = v !== 'cut'; $('#projv').hidden = v !== 'proj'; $('#ctools').style.visibility = v === 'proj' ? 'hidden' : '';
+  if (v === 'proj') { if (E.playing) pause(); scrubEnd(); renderProjects(); return; }
+  if (v === 'lib') { queueAllStrips(); }
   if (v === 'cut') { renderTL(); fitCanvas(); renderPane(); updTime(); checkMissing(); if (!E.seekBusy) requestSeek(E.t); } else { if (E.playing) pause(); renderLib(); }
 }
 $('#vseg').onclick = e => { const b = e.target.closest('button'); if (b) switchView(b.dataset.v); };
@@ -1134,7 +1241,8 @@ function afterChange() { E.t = clamp(E.t, 0, Math.max(0, total() - 0.001)); $('#
 function checkMissing() {
   const miss = missingKeys(); const el = $('#miss');
   if (!miss.length) { el.hidden = true; return; }
-  el.hidden = false; el.innerHTML = '<span>' + miss.length + (miss.length === 1 ? ' Datei fehlt' : ' Dateien fehlen') + ' noch. Öffne den Ordner mit den Originalen (z.&nbsp;B. auf der SD-Karte), dann werden sie automatisch verbunden.</span><button class="btn sm pri" id="miss-open">Ordner öffnen</button>';
+  const dirs = [...new Set(miss.map(k => { const m = M.get(k) || PMEDIA[k]; const p = m && m.path || ''; const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; }).filter(Boolean))];
+  el.hidden = false; el.innerHTML = '<span>' + miss.length + (miss.length === 1 ? ' Clip wartet' : ' Clips warten') + ' auf die Karte. Steck sie an und öffne den Ordner' + (dirs.length ? ' <b>' + esc(dirs.slice(0, 2).join(', ')) + '</b>' : '') + ', dann verbindet sich alles automatisch.</span><button class="btn sm pri" id="miss-open">Ordner öffnen</button>';
   $('#miss-open').onclick = pickFolder;
 }
 addEventListener('keydown', e => {
@@ -1152,9 +1260,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && E.e
   $('#aspect').value = P.aspect; undoBtns(); await idbReady;
   // KI-Töne aus dem Speicher holen
   for (const [id, v] of await idbAll('blobs')) { try { await registerBlob(id, v.blob, v.name, v.kind); } catch (e) {} }
-  renderLib();
-  if (P.clips.length) switchView('cut');
+  // ältere Version: bisheriges Projekt übernehmen
+  if (!PID && (P.clips.length || P.audio.length)) { PID = uid(); ls.set('vl:pid', PID); P.name = P.name || 'Mein erstes Projekt'; lastSnap = JSON.stringify(P); }
+  if (PID) { const rec = await idbGet('projects', PID); if (rec) { PMEDIA = rec.media || {}; await registerOffline(PMEDIA); } else await saveProjNow(); }
+  projName(); renderLib(); switchView('proj');
 })();
 window.VL_SAFE_RELOAD = () => !E.exporting && ![...M.values()].some(m => !m.ai && m.file);
-window.VL = { waveMp4, P: () => P, E, M, addFiles, switchView, requestSeek, play, pause, total, render, showTab, startExport };
+window.VL = { openProject, renderProjects, STRIP, waveMp4, P: () => P, E, M, addFiles, switchView, requestSeek, play, pause, total, render, showTab, startExport };
 }
