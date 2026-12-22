@@ -1,7 +1,14 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '22.12.2026, 19:00';
+const APPVER = '22.12.2026, 19:05';
+// Passen Seite und Programm nicht zusammen (Zwischenspeicher hat noch die alte Seite), Seite frisch holen statt abzustürzen
+if (['b-more-gal', 't-text', 'pgrid', 'dlg-trim', 'projv'].some(id => !document.getElementById(id))) {
+  const n = +(sessionStorage.getItem('vl:rl') || 0);
+  if (n < 3) { sessionStorage.setItem('vl:rl', n + 1); Promise.resolve(window.caches && caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('videolabor-')).map(k => caches.delete(k))))).then(() => fetch('index.html', { cache: 'reload' })).catch(() => {}).finally(() => location.reload()); }
+  throw new Error('Seite und Programm passen nicht zusammen, Update wird geladen');
+}
+sessionStorage.removeItem('vl:rl');
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,7 +22,7 @@ $('#ver1').textContent = 'Videolabor, Version vom ' + APPVER;
 
 // ---------- IndexedDB ----------
 let idb = null;
-const idbReady = new Promise(res => { try { const r = indexedDB.open('videolabor', 3); r.onupgradeneeded = () => { const d = r.result; ['thumbs', 'kv', 'blobs', 'wave', 'strips', 'projects'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); }; r.onsuccess = () => { idb = r.result; res(); }; r.onerror = () => res(); } catch (e) { res(); } });
+const idbReady = new Promise(res => { try { const r = indexedDB.open('videolabor', 3); r.onupgradeneeded = () => { const d = r.result; ['thumbs', 'kv', 'blobs', 'wave', 'strips', 'projects'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); }; r.onsuccess = () => { idb = r.result; idb.onversionchange = () => { idb.close(); location.reload(); }; res(); }; r.onerror = () => res(); r.onblocked = () => { const t = document.getElementById('toast'); if (t) { t.textContent = 'Das Videolabor ist noch in einem anderen Fenster offen. Bitte dort schließen.'; t.classList.add('show'); } }; } catch (e) { res(); } });
 const idbGet = (st, k) => new Promise(res => { if (!idb) return res(null); try { const q = idb.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } });
 const idbPut = (st, k, v) => { if (!idb) return; try { idb.transaction(st, 'readwrite').objectStore(st).put(v, k); } catch (e) {} };
 const idbDel = (st, k) => { if (!idb) return; try { idb.transaction(st, 'readwrite').objectStore(st).delete(k); } catch (e) {} };
