@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '22.12.2026, 19:30';
+const APPVER = '22.12.2026, 19:00';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -39,6 +39,8 @@ function addFiles(list) {
     const kind = VEXT.includes(e) ? 'video' : AEXT.includes(e) ? 'audio' : null; if (!kind) continue;
     const key = mkey(file);
     if (M.has(key)) { const m = M.get(key); if (!m.file) { m.file = file; m.url = null; fresh.push(m); } continue; }
+    // Wiedererkennen ohne Zeitstempel (Galerie/Google Fotos liefern bei jeder Auswahl ein neues Datum): gleiche Größe, gleicher Name oder gleiche Art
+    { const off = [...M.values()].filter(m => !m.file && !m.ai && m.size === file.size); const hit = off.find(m => m.name === file.name) || (off.length === 1 && off[0].kind === kind ? off[0] : null); if (hit) { hit.file = file; hit.url = null; fresh.push(hit); continue; } }
     const m = { key, name: file.name, path: path || file.name, size: file.size, mtime: file.lastModified, file, kind, dur: 0, w: 0, h: 0, thumb: null, state: 'wait' };
     M.set(key, m); fresh.push(m); n++;
   }
@@ -114,7 +116,7 @@ function tileInner(m) {
   if (m.dur) b.push('<span class="bdg">' + fmtT(m.dur, false) + '</span>');
   if (m.w) { b.push('<span class="bdg">' + resLabel(m.w, m.h) + ' ' + aspLabel(m.w, m.h) + '</span>'); }
   if (m.proxyOk) b.push('<span class="bdg" title="LRV-Vorschau vorhanden">LRV</span>');
-  if (!m.file) b.push('<span class="bdg">Karte fehlt</span>');
+  if (!m.file) b.push('<span class="bdg">nicht verbunden</span>');
   if (inP) b.push('<span class="bdg in r">im Projekt</span>');
   return fr + '<div class="badges">' + b.join('') + '</div>' + (m.state !== 'bad' ? '<span class="num">' + (si >= 0 ? si + 1 : '') + '</span>' : '') + (m.kind === 'video' && m.state === 'ok' ? '<span class="cut" role="button" aria-label="Ausschnitt wählen" title="Ausschnitt wählen"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></span>' : '') + '</div><span class="nm">' + esc(m.name) + '</span>';
 }
@@ -230,7 +232,7 @@ function queueAllStrips() { for (const m of M.values()) if (m.kind === 'video' &
 // ---------- Ausschnitt in der Großansicht wählen ----------
 const TR = { m: null, a: 0, b: 0, v: null };
 function openTrim(m) {
-  if (!m.file) { toast('Dieser Clip liegt auf der Karte. Erst den Ordner öffnen.'); return; }
+  if (!m.file) { toast('Dieser Clip ist nicht verbunden. Erst Ordner öffnen oder in der Galerie nochmal auswählen.'); return; }
   if (!m.dur) { toast('Einen Moment, der Clip wird noch gelesen …'); return; }
   scrubEnd(); TR.m = m; TR.a = 0; TR.b = m.dur;
   const v = $('#tr-v'); v.pause(); v.muted = false; v.src = fastUrl(m); TR.v = v; v._pend = null;
@@ -296,7 +298,7 @@ function onInput(e) { const fl = [...e.target.files]; e.target.value = ''; if (!
 ['#in-dir', '#in-files', '#in-gal'].forEach(s => $(s).addEventListener('change', onInput));
 $('#o-folder').onclick = $('#b-more-folder').onclick = pickFolder;
 $('#o-files').onclick = $('#b-more-files').onclick = () => $('#in-files').click();
-$('#o-gal').onclick = () => $('#in-gal').click();
+$('#o-gal').onclick = $('#b-more-gal').onclick = () => $('#in-gal').click();
 $('#b-clear').onclick = () => { for (const [k, m] of M) if (!m.ai && !P.clips.some(c => c.key === k) && !P.audio.some(a => a.key === k)) M.delete(k); LIB.sel = []; renderLib(); };
 (async () => {
   if (!canPickDir) return; await idbReady; const dh = await idbGet('kv', 'lastDir'); if (!dh) return;
@@ -640,7 +642,7 @@ function renderTL() {
     const b = []; if (c.speed !== 1) b.push(c.speed + '×'); if (c.look !== 'none') b.push(esc(lookOf(c.look).n)); if (c.kf.length) b.push('Schwenk'); if (c.mute) b.push('stumm');
     const isCur = cur && cur.i === i && !SEL;
     const L = pad + S[i] * TL.pps + 1, Wd = Math.max(4, cdur(c) * TL.pps - 2);
-    v += '<div class="clip' + (miss ? ' miss' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px;' + (m && m.thumb ? 'background-image:url(' + m.thumb + ')' : '') + '"><span class="cl">' + (miss ? 'Karte fehlt: ' : '') + esc(c.name) + '</span><span class="cb">' + b.map(x => '<span>' + x + '</span>').join('') + '</span>' + (isCur ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>';
+    v += '<div class="clip' + (miss ? ' miss' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px;' + (m && m.thumb ? 'background-image:url(' + m.thumb + ')' : '') + '"><span class="cl">' + (miss ? 'Nicht verbunden: ' : '') + esc(c.name) + '</span><span class="cb">' + b.map(x => '<span>' + x + '</span>').join('') + '</span>' + (isCur ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>';
     o += '<div class="ot' + (c.mute || !c.vol || !P.origVol ? ' mute' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px"><canvas data-wk="' + esc(c.key) + '" data-t0="' + c.in + '" data-t1="' + c.out + '"></canvas>' + (c.mute ? '<span>stumm</span>' : '') + '</div>';
   });
   v += '</div>'; o += '</div>';
@@ -1364,8 +1366,8 @@ function checkMissing() {
   const miss = missingKeys(); const el = $('#miss');
   if (!miss.length) { el.hidden = true; return; }
   const dirs = [...new Set(miss.map(k => { const m = M.get(k) || PMEDIA[k]; const p = m && m.path || ''; const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; }).filter(Boolean))];
-  el.hidden = false; el.innerHTML = '<span>' + miss.length + (miss.length === 1 ? ' Clip wartet' : ' Clips warten') + ' auf die Karte. Steck sie an und öffne den Ordner' + (dirs.length ? ' <b>' + esc(dirs.slice(0, 2).join(', ')) + '</b>' : '') + ', dann verbindet sich alles automatisch.</span><button class="btn sm pri" id="miss-open">Ordner öffnen</button>';
-  $('#miss-open').onclick = pickFolder;
+  el.hidden = false; el.innerHTML = '<span>' + miss.length + (miss.length === 1 ? ' Clip ist' : ' Clips sind') + ' gerade nicht verbunden. Öffne den Ordner' + (dirs.length ? ' <b>' + esc(dirs.slice(0, 2).join(', ')) + '</b>' : '') + ' oder wähle die Videos in der Galerie nochmal aus, dann verbindet sich alles automatisch.</span><button class="btn sm pri" id="miss-open">Ordner öffnen</button><button class="btn sm" id="miss-gal">Galerie</button>';
+  $('#miss-open').onclick = pickFolder; $('#miss-gal').onclick = () => $('#in-gal').click();
 }
 addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select')) return;
