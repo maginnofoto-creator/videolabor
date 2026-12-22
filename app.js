@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '17.12.2026, 21:30';
+const APPVER = '22.12.2026, 19:30';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -481,7 +481,14 @@ function makeR(cv) {
       gl.uniform3fv(U.uST, g.st); gl.uniform3fv(U.uHT, g.ht);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
-    clear() { gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    clear() { gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); },
+    overlay(src, fresh) {
+      if (!this.p2) { const p2 = gl.createProgram(); gl.attachShader(p2, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p2, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D T;void main(){gl_FragColor=texture2D(T,v);}')); gl.linkProgram(p2); this.p2 = p2; this.l2 = gl.getAttribLocation(p2, 'p'); this.t2 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.t2); [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v)); fresh = true; }
+      gl.useProgram(this.p2); gl.enableVertexAttribArray(this.l2); gl.vertexAttribPointer(this.l2, 2, gl.FLOAT, false, 0, 0); gl.bindTexture(gl.TEXTURE_2D, this.t2);
+      if (fresh) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); }
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.viewport(0, 0, cv.width, cv.height); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
+      gl.useProgram(pr); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    }
   };
 }
 const glc = $('#gl'); const R = makeR(glc);
@@ -523,6 +530,7 @@ function render(mt) {
   if (!R.upload(p.v)) return;
   const lt = mt != null ? mt : p.v.currentTime;
   R.draw(drawParams(c, m, lt, E.t, glc.width, glc.height));
+  if (P.texts && P.texts.length) { const r = drawTexts(E.t); if (r === true) R.overlay(TC, false); }
   if (E.exporting && EX.track && EX.track.requestFrame) EX.track.requestFrame();
   if (curTab === 'frame') drawMiniSoon();
 }
@@ -630,19 +638,21 @@ function renderTL() {
   P.clips.forEach((c, i) => {
     const m = M.get(c.key), miss = !m || !m.file; if (m) wantWave(m);
     const b = []; if (c.speed !== 1) b.push(c.speed + '×'); if (c.look !== 'none') b.push(esc(lookOf(c.look).n)); if (c.kf.length) b.push('Schwenk'); if (c.mute) b.push('stumm');
-    const isCur = cur && cur.i === i && (!SEL || SEL.type !== 'audio');
+    const isCur = cur && cur.i === i && !SEL;
     const L = pad + S[i] * TL.pps + 1, Wd = Math.max(4, cdur(c) * TL.pps - 2);
     v += '<div class="clip' + (miss ? ' miss' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px;' + (m && m.thumb ? 'background-image:url(' + m.thumb + ')' : '') + '"><span class="cl">' + (miss ? 'Karte fehlt: ' : '') + esc(c.name) + '</span><span class="cb">' + b.map(x => '<span>' + x + '</span>').join('') + '</span>' + (isCur ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>';
     o += '<div class="ot' + (c.mute || !c.vol || !P.origVol ? ' mute' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px"><canvas data-wk="' + esc(c.key) + '" data-t0="' + c.in + '" data-t1="' + c.out + '"></canvas>' + (c.mute ? '<span>stumm</span>' : '') + '</div>';
   });
   v += '</div>'; o += '</div>';
   const row = (k, n) => { let s = '<div class="trk ' + k + '">' + lab(n); for (const it of P.audio) { if ((k === 'a2') !== isMusic(it)) continue; const m = M.get(it.key); if (m) wantWave(m); const on = SEL && SEL.type === 'audio' && SEL.id === it.id; s += '<div class="au ' + it.kind + (on ? ' on' : '') + '" data-a="' + it.id + '" style="left:' + (pad + it.start * TL.pps) + 'px;width:' + Math.max(6, it.dur * TL.pps) + 'px"><canvas data-wk="' + esc(it.key) + '" data-t0="' + it.in + '" data-t1="' + (it.in + it.dur) + '"></canvas><span>' + esc(it.name) + '</span>' + (on ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>'; } return s + '</div>'; };
-  tli.innerHTML = r + v + o + row('a1', 'Sprache') + row('a2', 'Musik');
+  const lanes = [], laneOf = {}; for (const it of TX().slice().sort((a, b) => a.start - b.start)) { let l = lanes.findIndex(e => e <= it.start + 0.01); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = it.start + it.dur; laneOf[it.id] = l; } const nl = Math.max(1, lanes.length);
+  let tx = '<div class="trk tx">' + lab('Text'); for (const it of TX()) { const on = SEL && SEL.type === 'text' && SEL.id === it.id; tx += '<div class="txb' + (on ? ' on' : '') + '" data-x="' + it.id + '" style="left:' + (pad + it.start * TL.pps) + 'px;width:' + Math.max(6, it.dur * TL.pps) + 'px;top:' + (laneOf[it.id] * 100 / nl) + '%;height:' + (100 / nl) + '%;bottom:auto"><span>' + esc(it.text.replace(/\n/g, ' ') || '(leer)') + '</span>' + (on ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>'; } tx += '</div>';
+  tli.innerHTML = r + tx + v + o + row('a1', 'Sprache') + row('a2', 'Musik');
   tli.querySelectorAll('canvas[data-wk]').forEach(drawWave);
   setScroll(E.t * TL.pps);
   $('#nocl').hidden = P.clips.length > 0;
 }
-function updCur() { if (DR.active) return; const cur = locate(E.t); const want = cur && (!SEL || SEL.type !== 'audio') ? cur.i : -1; const el = tli.querySelector('.clip.cur'); if (el && +el.dataset.i === want) return; if (!el && want < 0) return; renderTL(); }
+function updCur() { if (DR.active) return; const cur = locate(E.t); const want = cur && !SEL ? cur.i : -1; const el = tli.querySelector('.clip.cur'); if (el && +el.dataset.i === want) return; if (!el && want < 0) return; renderTL(); }
 function updTime() { $('#tc').innerHTML = fmtT(E.t) + ' <small>/ ' + fmtT(total()) + '</small>'; }
 tl.addEventListener('scroll', () => {
   if (TL.prog) { TL.prog = false; return; }
@@ -660,7 +670,8 @@ $('#z-in').onclick = () => zoomTL(1.4); $('#z-out').onclick = () => zoomTL(1 / 1
 tli.addEventListener('click', e => {
   if (DR.moved) return;
   const a = e.target.closest('.au'); if (a) { SEL = { type: 'audio', id: a.dataset.a }; renderTL(); showTab('audio'); return; }
-  const c = e.target.closest('.clip, .ot'); if (c) { const i = +c.dataset.i, S = starts(); SEL = null; if (!(E.t >= S[i] && E.t < S[i + 1])) { requestSeek(S[i] + 0.001); setScroll(E.t * TL.pps); } renderTL(); if (curTab === 'audio' || curTab === 'ki') showTab('clip'); else renderPane(); return; }
+  const xb = e.target.closest('.txb'); if (xb) { SEL = { type: 'text', id: xb.dataset.x }; renderTL(); showTab('text'); tcSig = ''; return; }
+  const c = e.target.closest('.clip, .ot'); if (c) { const i = +c.dataset.i, S = starts(); SEL = null; if (!(E.t >= S[i] && E.t < S[i + 1])) { requestSeek(S[i] + 0.001); setScroll(E.t * TL.pps); } renderTL(); if (curTab === 'audio' || curTab === 'ki' || curTab === 'text') showTab('clip'); else renderPane(); return; }
   if (SEL) { SEL = null; renderTL(); renderPane(); }
 });
 // Ziehen: Trimm-Griffe und Audio verschieben
@@ -680,16 +691,16 @@ function clipTrimFns(h, x0) {
   };
 }
 function audioDragFns(it, side, x0, el) {
-  const m = M.get(it.key); const o = { ...it };
+  const m = it.key ? M.get(it.key) : null; const o = { ...it }; if (!('in' in o)) { o.in = 0; it.in = 0; }
   return {
     move: ev => {
       const dx = ev.clientX - x0; if (Math.abs(dx) > 3) DR.moved = true; const d = dx / TL.pps;
       if (!side) it.start = Math.max(0, o.start + d);
-      else if (side === 'l') { const dd = clamp(d, -Math.min(o.in, o.start), o.dur - 0.2); it.in = o.in + dd; it.start = o.start + dd; it.dur = o.dur - dd; }
-      else it.dur = clamp(o.dur + d, 0.2, (m ? m.dur : o.in + o.dur) - it.in);
+      else if (side === 'l') { const dd = clamp(d, it.key ? -Math.min(o.in, o.start) : -o.start, o.dur - 0.2); it.in = o.in + dd; it.start = o.start + dd; it.dur = o.dur - dd; }
+      else it.dur = clamp(o.dur + d, 0.2, it.key ? (m ? m.dur : o.in + o.dur) - it.in : 600);
       el.style.left = (padL() + it.start * TL.pps) + 'px'; el.style.width = Math.max(6, it.dur * TL.pps) + 'px';
     },
-    end: () => { commit(); renderTL(); renderPane(); }
+    end: () => { if (!it.key) { delete it.in; tcSig = ''; render(); } commit(); renderTL(); renderPane(); }
   };
 }
 function clipMoveFns(i, x0) {
@@ -721,15 +732,15 @@ function runDrag(fns) {
   addEventListener('pointermove', fns.move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
 tli.addEventListener('pointerdown', e => {
-  const h = e.target.closest('.hd'), auOn = e.target.closest('.au.on'); const x0 = e.clientX, y0 = e.clientY; DR.moved = false;
+  const h = e.target.closest('.hd'), auOn = e.target.closest('.au.on, .txb.on'); const x0 = e.clientX, y0 = e.clientY; DR.moved = false;
   if (h && h.closest('.clip')) { e.preventDefault(); e.stopPropagation(); runDrag(clipTrimFns(h, x0)); return; }
-  if (h || auOn) { const el = auOn || h.closest('.au'); const it = P.audio.find(a => a.id === el.dataset.a); if (!it) return; e.preventDefault(); e.stopPropagation(); runDrag(audioDragFns(it, h ? h.dataset.h : null, x0, el)); return; }
+  if (h || auOn) { const el = auOn || h.closest('.au, .txb'); const it = el.dataset.x ? TX().find(a => a.id === el.dataset.x) : P.audio.find(a => a.id === el.dataset.a); if (!it) return; e.preventDefault(); e.stopPropagation(); runDrag(audioDragFns(it, h ? h.dataset.h : null, x0, el)); return; }
   // Gedrückt halten (Touch) bzw. Ziehen (Maus): Clip oder Ton frei verschieben
-  const cl = e.target.closest('.clip, .ot'), au = e.target.closest('.au'); if (!cl && !au) return;
+  const cl = e.target.closest('.clip, .ot'), au = e.target.closest('.au, .txb'); if (!cl && !au) return;
   const mouse = e.pointerType === 'mouse'; let lpT = 0, started = false, fns = null, curX = x0;
   const begin = () => {
     started = true; DR.moved = true; DR.active = true; if (navigator.vibrate) navigator.vibrate(15); if (E.playing) pause();
-    if (au) { const it = P.audio.find(a => a.id === au.dataset.a); if (!it) { stop(); return; } SEL = { type: 'audio', id: it.id }; au.classList.add('on'); fns = audioDragFns(it, null, curX, au); }
+    if (au) { const isT = !!au.dataset.x; const it = isT ? TX().find(a => a.id === au.dataset.x) : P.audio.find(a => a.id === au.dataset.a); if (!it) { stop(); return; } SEL = { type: isT ? 'text' : 'audio', id: it.id }; au.classList.add('on'); fns = audioDragFns(it, null, curX, au); }
     else fns = clipMoveFns(+cl.dataset.i, curX);
   };
   const mv = ev => { curX = ev.clientX; if (!started) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { if (mouse) begin(); else stop(); } return; } if (fns) fns.move(ev); };
@@ -826,6 +837,7 @@ new ResizeObserver(() => { renderTL(); fitCanvas(); }).observe(tl);
 
 // Werkzeuge
 function splitAt() {
+  if (SEL && SEL.type === 'text') { const it = selText(); if (!it) return; const d = E.t - it.start; if (d < 0.1 || d > it.dur - 0.1) { toast('Der Abspielkopf muss über dem Text stehen.'); return; } TX().push({ ...it, id: uid(), start: E.t, dur: it.dur - d }); it.dur = d; commit(); renderTL(); return; }
   if (SEL && SEL.type === 'audio') {
     const it = P.audio.find(a => a.id === SEL.id); if (!it) return; const d = E.t - it.start;
     if (d < 0.1 || d > it.dur - 0.1) { toast('Der Abspielkopf muss über dem Ton stehen.'); return; }
@@ -837,10 +849,12 @@ function splitAt() {
   P.clips.splice(L.i + 1, 0, n); commit(); renderTL(); toast('Clip geteilt');
 }
 function delSel() {
+  if (SEL && SEL.type === 'text') { P.texts = TX().filter(a => a.id !== SEL.id); SEL = null; commit(); renderTL(); renderPane(); textRefresh(); return; }
   if (SEL && SEL.type === 'audio') { P.audio = P.audio.filter(a => a.id !== SEL.id); SEL = null; commit(); renderTL(); renderPane(); return; }
   const L = locate(E.t); if (!L) return; P.clips.splice(L.i, 1); commit(); afterChange(); toast('Clip gelöscht. Rückgängig oben links.');
 }
 function dupSel() {
+  if (SEL && SEL.type === 'text') { const it = selText(); if (!it) return; const b = { ...it, id: uid(), start: it.start + it.dur }; TX().push(b); SEL = { type: 'text', id: b.id }; commit(); renderTL(); renderPane(); return; }
   if (SEL && SEL.type === 'audio') { const it = P.audio.find(a => a.id === SEL.id); if (!it) return; const b = { ...it, id: uid(), start: it.start + it.dur }; P.audio.push(b); SEL = { type: 'audio', id: b.id }; commit(); renderTL(); return; }
   const L = locate(E.t); if (!L) return; const n = JSON.parse(JSON.stringify(L.c)); n.id = uid(); P.clips.splice(L.i + 1, 0, n); commit(); renderTL(); updTime();
 }
@@ -920,7 +934,7 @@ function renderPaneIfClip() { if (['clip', 'look', 'color', 'frame'].includes(cu
 function renderPane() {
   const pane = $('#pane'), c = curClip();
   if (['clip', 'look', 'color', 'frame'].includes(curTab) && !c) { pane.innerHTML = '<p class="note">Noch kein Clip in der Zeitleiste. Füge unter <b>Medien</b> Clips hinzu.</p>'; return; }
-  pane.innerHTML = ({ clip: paneClip, look: paneLook, color: paneColor, frame: paneFrame, audio: paneAudio, ki: paneKI })[curTab](c);
+  pane.innerHTML = ({ clip: paneClip, look: paneLook, color: paneColor, frame: paneFrame, audio: paneAudio, ki: paneKI, text: paneText })[curTab](c);
   if (curTab === 'look') drawLooks(c); if (curTab === 'frame') { drawMini(); } if (curTab === 'ki') kiInit();
 }
 function paneClip(c) {
@@ -986,10 +1000,11 @@ function setKey(k, v, c) {
   else if (a === 'a') { const it = P.audio.find(x => SEL && x.id === SEL.id); if (it) it[b] = v; }
   else if (a === 'E') { E[b] = v; ls.set('vl:proxy', E.useProxy); PL.forEach(p => { p.src = null; }); requestSeek(E.t); }
   else if (a === 'ki') KI[b] = v;
+  else if (a === 't') { const it = selText(); if (it) { it[b] = v; if (b === 'dur') it.dur = Math.min(v, Math.max(0.2, total() - it.start)); textRefresh(); if (b === 'dur') renderTL(); } }
 }
 pane.addEventListener('input', e => {
   const k = e.target.dataset.k; if (!k) return; const v = +e.target.value; const c = curClip();
-  setKey(k, v, c); const o = pane.querySelector('[data-o="' + k + '"]'); if (o) { const map = { 'c.vol': FMT.pct, 'c.amt': FMT.pct, 'P.origVol': FMT.pct, 'a.vol': FMT.pct, 'a.fin': FMT.sec, 'a.fout': FMT.sec, 'p.z': FMT.z, 'ki.mlen': FMT.sec, 'ki.slen': FMT.sec, 'ki.speed': FMT.x }; o.textContent = map[k] ? map[k](v) : k.startsWith('p.') ? Math.round(v * 100) : k.startsWith('g.') ? FMT.sgn(v) : v; }
+  setKey(k, v, c); const o = pane.querySelector('[data-o="' + k + '"]'); if (o) { const map = { 't.size': v => Math.round(v * 100) + ' %', 't.dur': FMT.sec, 'c.vol': FMT.pct, 'c.amt': FMT.pct, 'P.origVol': FMT.pct, 'a.vol': FMT.pct, 'a.fin': FMT.sec, 'a.fout': FMT.sec, 'p.z': FMT.z, 'ki.mlen': FMT.sec, 'ki.slen': FMT.sec, 'ki.speed': FMT.x }; o.textContent = map[k] ? map[k](v) : k.startsWith('p.') ? Math.round(v * 100) : k.startsWith('g.') ? FMT.sgn(v) : v; }
   e.target.closest('.sl') && e.target.closest('.sl').classList.add('nz');
   if (k.startsWith('g.') || k === 'c.amt' || k.startsWith('p.')) { if (!E.playing) render(); if (k.startsWith('p.')) drawMini(); }
   if (k === 'c.vol' || k === 'P.origVol') setGains();
@@ -1205,9 +1220,11 @@ function stopExportState() {
 }
 function finishExport() {
   const rec = EX.rec; if (!rec) return; EX.rec = null;
-  rec.onstop = () => {
+  rec.onstop = async () => {
     const cancel = EX.cancel; stopExportState(); if (cancel) { toast('Export abgebrochen'); return; }
-    EX.blob = new Blob(EX.chunks, { type: EX.mime.split(';')[0] }); EX.chunks = [];
+    $('#bz-t').textContent = 'Video wird fertiggestellt …'; $('#bz-n').textContent = 'Länge und Bildtabelle werden eingetragen.'; $('#bz-b').style.width = '100%'; $('#dlg-busy').hidden = false; window.VL_BUSY = true;
+    const rawB = new Blob(EX.chunks, { type: EX.mime.split(';')[0] }); EX.chunks = [];
+    EX.blob = window.VLFix ? await window.VLFix.finalize(rawB, total()) : rawB; $('#dlg-busy').hidden = true; window.VL_BUSY = false;
     const d = new Date(), p2 = n => String(n).padStart(2, '0');
     EX.name = 'Videolabor_' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + '.' + EX.ext;
     if (EX.url) URL.revokeObjectURL(EX.url); EX.url = URL.createObjectURL(EX.blob); $('#dn-vid').src = EX.url;
@@ -1227,6 +1244,111 @@ $('#dn-save').onclick = async () => {
   const a = document.createElement('a'); a.href = EX.url; a.download = EX.name; document.body.appendChild(a); a.click(); a.remove(); toast('Wird im Ordner „Downloads“ gespeichert');
 };
 $('#dn-share').onclick = async () => { try { await navigator.share({ files: [new File([EX.blob], EX.name, { type: EX.blob.type })], title: EX.name }); } catch (e) {} };
+
+// ---------- Texte / Überschriften ----------
+const TX = () => (P.texts || (P.texts = []));
+const TFONTS = { bold: ['Fett', px => '800 ' + px + 'px Inter, sans-serif'], head: ['Plakat', px => px + 'px "Bebas Neue", Impact, sans-serif'], marker: ['Marker', px => px + 'px "Permanent Marker", cursive'], serif: ['Elegant', px => 'italic 700 ' + px + 'px "Playfair Display", Georgia, serif'], clean: ['Schlicht', px => '500 ' + px + 'px Inter, sans-serif'] };
+const TSTYLES = { shadow: 'Schatten', outline: 'Umrandung', box: 'Kasten', neon: 'Leuchten' };
+const TANIMS = { none: 'Keine', fade: 'Einblenden', pop: 'Aufploppen', slide: 'Hochgleiten', type: 'Schreibmaschine' };
+const TCOLS = ['#ffffff', '#ffd400', '#ff8a00', '#ff3b30', '#4d90fe', '#34c759', '#111111'];
+const TPRESETS = {
+  head: { n: 'Überschrift', font: 'head', size: 0.1, y: 0.18, style: 'shadow', anim: 'pop', color: '#ffffff' },
+  sub: { n: 'Untertitel', font: 'bold', size: 0.045, y: 0.84, style: 'box', anim: 'fade', color: '#111111' },
+  ort: { n: 'Ort / Info', font: 'marker', size: 0.06, y: 0.72, style: 'outline', anim: 'slide', color: '#ffd400' },
+  big: { n: 'Großer Titel', font: 'head', size: 0.16, y: 0.5, style: 'shadow', anim: 'fade', color: '#ffffff' },
+  neon: { n: 'Neon', font: 'bold', size: 0.07, y: 0.3, style: 'neon', anim: 'pop', color: '#4d90fe' },
+};
+const TC = document.createElement('canvas'); let tcSig = '';
+const fontsAsked = new Set();
+function ensureFont(f) { if (fontsAsked.has(f) || !document.fonts) return; fontsAsked.add(f); document.fonts.load(TFONTS[f][1](40)).then(() => { tcSig = ''; if (!E.playing) render(); }).catch(() => {}); }
+const easeOut = u => 1 - Math.pow(1 - u, 3), easeBack = u => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+function textState(it, t) {
+  const lt = t - it.start; if (lt < 0 || lt >= it.dur) return null;
+  const a = clamp(lt / 0.35, 0, 1), o = clamp((it.dur - lt) / 0.3, 0, 1); let alpha = 1, scale = 1, dy = 0, chars = Infinity;
+  if (it.anim === 'fade') alpha = Math.min(a, o);
+  else if (it.anim === 'pop') { scale = a < 1 ? 0.6 + 0.4 * easeBack(a) : 1; alpha = Math.min(1, a * 3) * o; }
+  else if (it.anim === 'slide') { dy = (1 - easeOut(a)) * 0.05; alpha = Math.min(a, o); }
+  else if (it.anim === 'type') { const n = it.text.length, d = clamp(n * 0.06, 0.4, 2); chars = Math.floor(n * clamp(lt / d, 0, 1)); alpha = o; }
+  return { alpha, scale, dy, chars };
+}
+function wrapLines(g, text, maxW) {
+  const out = []; for (const para of String(text).split('\n')) { const w = para.split(' '); let line = ''; for (const word of w) { const test = line ? line + ' ' + word : word; if (line && g.measureText(test).width > maxW) { out.push(line); line = word; } else line = test; } out.push(line); } return out;
+}
+function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+const isLight = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) > 150; };
+function drawTexts(t) {
+  const W = glc.width, H = glc.height; const act = TX().map(it => [it, textState(it, t)]).filter(x => x[1]);
+  if (!act.length) return false;
+  const sig = W + 'x' + H + JSON.stringify(act.map(([it, s]) => [it.text, it.x, it.y, it.size, it.color, it.style, it.font, Math.round(s.alpha * 50), Math.round(s.scale * 100), Math.round(s.dy * 400), s.chars === Infinity ? -1 : s.chars]));
+  if (sig === tcSig) return true;
+  tcSig = sig; if (TC.width !== W || TC.height !== H) { TC.width = W; TC.height = H; }
+  const g = TC.getContext('2d'); g.clearRect(0, 0, W, H);
+  for (const [it, s] of act) {
+    ensureFont(it.font); const px = Math.max(8, it.size * H); g.font = TFONTS[it.font] ? TFONTS[it.font][1](px) : TFONTS.bold[1](px);
+    let lines = wrapLines(g, it.text, W * 0.88); if (s.chars !== Infinity) { let n = s.chars; lines = lines.map(l => { const r = l.slice(0, Math.max(0, n)); n -= l.length + 1; return r; }); }
+    const lh = px * 1.15, bw = Math.max(...lines.map(l => g.measureText(l).width), 1), bh = lh * lines.length;
+    const cx = it.x * W, cy = (it.y + s.dy) * H;
+    g.save(); g.globalAlpha = s.alpha; g.translate(cx, cy); g.scale(s.scale, s.scale); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const y0 = -bh / 2 + lh / 2;
+    if (it.style === 'box') { const pad = px * 0.35; g.fillStyle = it.color; rrect(g, -bw / 2 - pad, -bh / 2 - pad * 0.6, bw + pad * 2, bh + pad * 1.2, px * 0.25); g.fill(); }
+    lines.forEach((l, i) => {
+      const y = y0 + i * lh;
+      if (it.style === 'box') { g.fillStyle = isLight(it.color) ? '#111' : '#fff'; g.fillText(l, 0, y); return; }
+      if (it.style === 'outline') { g.lineJoin = 'round'; g.lineWidth = px * 0.14; g.strokeStyle = isLight(it.color) ? '#000' : '#fff'; g.strokeText(l, 0, y); g.fillStyle = it.color; g.fillText(l, 0, y); return; }
+      if (it.style === 'neon') { g.shadowColor = it.color; g.shadowBlur = px * 0.6; g.fillStyle = it.color; g.fillText(l, 0, y); g.shadowBlur = px * 0.25; g.fillStyle = '#ffffff'; g.fillText(l, 0, y); g.shadowBlur = 0; return; }
+      g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = px * 0.15; g.shadowOffsetY = px * 0.04; g.fillStyle = it.color; g.fillText(l, 0, y); g.shadowBlur = 0; g.shadowOffsetY = 0;
+    });
+    g.restore();
+  }
+  R.overlay(TC, true); return 'drawn';
+}
+function addText(preset) {
+  const T = total(); if (!T) { toast('Erst Clips in die Zeitleiste holen.'); return; }
+  const p = TPRESETS[preset || 'head']; const start = clamp(E.t, 0, Math.max(0, T - 0.5));
+  const it = { id: uid(), text: p.n === 'Untertitel' ? 'Untertitel' : 'Dein Text', start, dur: Math.min(3, T - start), x: 0.5, y: p.y, size: p.size, color: p.color, style: p.style, font: p.font, anim: p.anim };
+  TX().push(it); SEL = { type: 'text', id: it.id }; commit(); renderTL(); showTab('text'); render();
+  setTimeout(() => { const ta = $('#tx-text'); if (ta) { ta.focus(); ta.select(); } }, 60);
+}
+const selText = () => SEL && SEL.type === 'text' ? TX().find(x => x.id === SEL.id) : null;
+function paneText() {
+  const it = selText();
+  let h = '<div class="ph"><b>Texte</b><span>' + TX().length + ' im Video</span></div><div class="sec">Neuer Text am Abspielkopf</div><div class="chips">' + Object.entries(TPRESETS).map(([k, p]) => '<button class="chip" data-tnew="' + k + '">+ ' + p.n + '</button>').join('') + '</div>';
+  if (TX().length) h += '<div class="sec">Im Video</div>' + TX().slice().sort((a, b) => a.start - b.start).map(x => '<button class="aitem' + (it && it.id === x.id ? ' on' : '') + '" data-tsel="' + x.id + '"><i style="background:#8b5cf6"></i><span>' + esc(x.text.replace(/\n/g, ' ') || '(leer)') + '</span><small>' + fmtT(x.start, false) + '</small></button>').join('');
+  if (!it) return h + '<p class="note">Tipp: Antippen eines lila Textblocks in der Zeitleiste wählt ihn aus. Gedrückt halten verschiebt ihn.</p>';
+  h += '<div class="sec">Text</div><textarea class="kt" id="tx-text" style="min-height:80px">' + esc(it.text) + '</textarea>' +
+    '<div class="sec">Schrift</div><div class="chips">' + Object.entries(TFONTS).map(([k, f]) => '<button class="chip' + (it.font === k ? ' on' : '') + '" data-tfont="' + k + '">' + f[0] + '</button>').join('') + '</div>' +
+    '<div class="sec">Stil</div><div class="chips">' + Object.entries(TSTYLES).map(([k, n]) => '<button class="chip' + (it.style === k ? ' on' : '') + '" data-tstyle="' + k + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="sec">Farbe</div><div class="chips">' + TCOLS.map(c => '<button class="sw' + (it.color === c ? ' on' : '') + '" data-tcol="' + c + '" style="background:' + c + '" aria-label="Farbe ' + c + '"></button>').join('') + '</div>' +
+    sl('t.size', 'Größe', 0.02, 0.2, 0.005, it.size, null, v => Math.round(v * 100) / 1 + ' %') +
+    sl('t.dur', 'Dauer', 0.5, 20, 0.1, +it.dur.toFixed(1), null, FMT.sec) +
+    '<div class="sec">Position</div><div class="chips"><button class="chip" data-tpos="0.15">Oben</button><button class="chip" data-tpos="0.5">Mitte</button><button class="chip" data-tpos="0.84">Unten</button></div><p class="note">Oder im Vorschaubild mit dem Finger verschieben.</p>' +
+    '<div class="sec">Animation</div><div class="chips">' + Object.entries(TANIMS).map(([k, n]) => '<button class="chip' + (it.anim === k ? ' on' : '') + '" data-tanim="' + k + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="row"><button class="btn" data-act="tplayhead">An Abspielkopf</button><button class="btn" data-act="dup">Duplizieren</button><button class="btn" data-act="del">Löschen</button></div>' +
+    '<p class="note">Bei Reels und Shorts liegen unten und rechts Knöpfe der App über dem Video. Wichtige Texte deshalb eher in die Mitte oder nach oben.</p>';
+  return h;
+}
+function textRefresh(full) { tcSig = ''; if (!E.playing) render(); if (full) { renderTL(); renderPane(); } }
+pane.addEventListener('input', e => { if (e.target.id !== 'tx-text') return; const it = selText(); if (!it) return; it.text = e.target.value; textRefresh(); clearTimeout(pane._tx); pane._tx = setTimeout(() => { commit(); renderTL(); }, 600); });
+pane.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; const it = selText();
+  if (d.tnew) { addText(d.tnew); return; }
+  if (d.tsel) { SEL = { type: 'text', id: d.tsel }; const x = selText(); if (x && (E.t < x.start || E.t >= x.start + x.dur)) { pause(); requestSeek(x.start + Math.min(0.5, x.dur / 2)); setScroll(E.t * TL.pps); } renderTL(); renderPane(); textRefresh(); return; }
+  if (!it) return;
+  let ch = true;
+  if (d.tfont) it.font = d.tfont; else if (d.tstyle) it.style = d.tstyle; else if (d.tcol) it.color = d.tcol; else if (d.tanim) it.anim = d.tanim; else if (d.tpos) it.y = +d.tpos;
+  else if (d.act === 'tplayhead') it.start = clamp(E.t, 0, Math.max(0, total() - 0.2)); else ch = false;
+  if (ch) { commit(); textRefresh(true); }
+});
+// Text im Vorschaubild verschieben
+let tdrag = null;
+glc.addEventListener('pointerdown', e => {
+  if (curTab !== 'text') return; const it = selText(); if (!it || !textState(it, E.t)) return; if (E.playing) pause();
+  e.stopImmediatePropagation(); glc.setPointerCapture(e.pointerId); tdrag = { x: e.clientX, y: e.clientY, ox: it.x, oy: it.y, it };
+}, true);
+glc.addEventListener('pointermove', e => { if (!tdrag) return; const r = glc.getBoundingClientRect(); tdrag.it.x = clamp(tdrag.ox + (e.clientX - tdrag.x) / r.width, 0.05, 0.95); tdrag.it.y = clamp(tdrag.oy + (e.clientY - tdrag.y) / r.height, 0.03, 0.97); textRefresh(); }, true);
+const tdEnd = () => { if (!tdrag) return; tdrag = null; commit(); };
+glc.addEventListener('pointerup', tdEnd, true); glc.addEventListener('pointercancel', tdEnd, true);
+$('#t-text').onclick = () => addText('head');
 
 // ---------- Ansicht, Tastatur, Start ----------
 function switchView(v) {
