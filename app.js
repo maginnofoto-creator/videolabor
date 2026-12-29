@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '22.12.2026, 19:05';
+const APPVER = '29.12.2026, 12:05';
 // Passen Seite und Programm nicht zusammen (Zwischenspeicher hat noch die alte Seite), Seite frisch holen statt abzustürzen
 if (['b-more-gal', 't-text', 'pgrid', 'dlg-trim', 'projv'].some(id => !document.getElementById(id))) {
   const n = +(sessionStorage.getItem('vl:rl') || 0);
@@ -1092,14 +1092,15 @@ function paneKI() {
   const key = kiKey(); const T = total();
   if (!KI.mlenSet) KI.mlen = clamp(Math.round(T || 30), 5, 180);
   let h = '<div class="ph"><b>KI-Ton</b><span>mit ElevenLabs</span></div>';
-  if (!key) h += '<p class="note">Einmalig deinen ElevenLabs-API-Schlüssel eintragen. Du findest ihn auf <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener" style="color:var(--ac2)">elevenlabs.io unter Einstellungen, API Keys</a>. Er bleibt nur auf diesem Gerät gespeichert.</p><input class="inp" id="ki-key" type="password" placeholder="API-Schlüssel einfügen" autocomplete="off"><div class="row"><button class="btn pri" data-ki="savekey">Speichern</button></div>';
-  else {
+  const keyForm = '<p class="note">Zum Erzeugen braucht die App einmalig deinen ElevenLabs-API-Schlüssel. Du findest ihn auf <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener" style="color:var(--ac2)">elevenlabs.io unter Einstellungen, API Keys</a>. Er bleibt nur auf diesem Gerät gespeichert.</p><input class="inp" id="ki-key" type="password" placeholder="API-Schlüssel einfügen" autocomplete="off"><div class="row"><button class="btn pri" data-ki="savekey">Speichern</button></div>';
+  {
     h += '<div class="chips" style="margin-bottom:12px">' + [['voice', 'Sprecher'], ['music', 'Musik'], ['sfx', 'Geräusch']].map(([v, n]) => '<button class="chip' + (KI.mode === v ? ' on' : '') + '" data-kim="' + v + '">' + n + '</button>').join('') + '</div>';
     const ph = { voice: 'Was soll gesprochen werden? Zum Beispiel: Heute geht es mit dem Bike durch die Haard.', music: 'Was für Musik? Zum Beispiel: chillige Lo-Fi-Beats, entspannt, ohne Gesang, passend zu einer Mountainbike-Tour im Wald', sfx: 'Welches Geräusch? Zum Beispiel: Vögel zwitschern im Wald, leichter Wind' }[KI.mode];
-    h += '<div class="ktw"><textarea class="kt" id="ki-text" placeholder="' + esc(ph) + '">' + esc(KI.text) + '</textarea><button id="mic" title="Reinsprechen" aria-label="Reinsprechen"><svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>';
-    if (KI.mode === 'voice') h += '<label class="fl"><span>Stimme</span><select class="sel" id="ki-voice" style="max-width:none"><option value="">' + (KI.voices ? 'Stimme wählen' : 'Stimmen werden geladen …') + '</option>' + (KI.voices || []).map(v => '<option value="' + v.voice_id + '"' + (v.voice_id === KI.voice ? ' selected' : '') + '>' + esc(v.name) + (v.labels && (v.labels.gender || v.labels.accent) ? ' (' + esc([v.labels.gender, v.labels.accent].filter(Boolean).join(', ')) + ')' : '') + '</option>').join('') + '</select></label>' + sl('ki.speed', 'Sprechtempo', 0.7, 1.2, 0.05, KI.speed, 1, FMT.x) + '<p class="note">Der Sprecher wird an den Abspielkopf (' + fmtT(E.t, false) + ') gelegt.</p>';
+    h += '<div class="ktw"><textarea class="kt" id="ki-text" placeholder="' + esc(ph) + '">' + esc(KI.text) + '</textarea>' + '<button class="micb" data-mic="ki-text" title="Reinsprechen" aria-label="Reinsprechen"><svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>' + '</div><p class="note">Auf das Mikrofon tippen und einfach sagen, was du haben möchtest. Nochmal tippen beendet die Aufnahme.</p>';
+    if (KI.mode === 'voice' && key) h += '<label class="fl"><span>Stimme</span><select class="sel" id="ki-voice" style="max-width:none"><option value="">' + (KI.voices ? 'Stimme wählen' : 'Stimmen werden geladen …') + '</option>' + (KI.voices || []).map(v => '<option value="' + v.voice_id + '"' + (v.voice_id === KI.voice ? ' selected' : '') + '>' + esc(v.name) + (v.labels && (v.labels.gender || v.labels.accent) ? ' (' + esc([v.labels.gender, v.labels.accent].filter(Boolean).join(', ')) + ')' : '') + '</option>').join('') + '</select></label>' + sl('ki.speed', 'Sprechtempo', 0.7, 1.2, 0.05, KI.speed, 1, FMT.x) + '<p class="note">Der Sprecher wird an den Abspielkopf (' + fmtT(E.t, false) + ') gelegt.</p>';
     if (KI.mode === 'music') h += sl('ki.mlen', 'Länge', 5, 180, 1, KI.mlen, null, FMT.sec) + tog('ki.inst', 'Ohne Gesang (nur Instrumente)', KI.inst) + '<p class="note">Die Musik startet am Anfang des Videos. Deine Videolänge: ' + fmtT(T, false) + '.</p>';
     if (KI.mode === 'sfx') h += sl('ki.slen', 'Länge', 1, 22, 0.5, KI.slen, null, FMT.sec) + '<p class="note">Das Geräusch wird an den Abspielkopf gelegt.</p>';
+    if (!key) return h + keyForm;
     h += '<div class="row"><button class="btn pri" data-ki="gen"' + (KI.busy ? ' disabled' : '') + '>' + (KI.busy ? 'Wird erzeugt …' : 'Erzeugen und einfügen') + '</button></div><div class="kist" id="ki-st"></div>';
     const made = [...M.values()].filter(m => m.ai);
     if (made.length) h += '<div class="sec">Schon erzeugt</div>' + made.slice(-8).reverse().map(m => '<div class="aitem"><span>' + esc(m.name) + '</span><button class="btn sm" data-kire="' + esc(m.key) + '">Einfügen</button><button class="btn sm" data-kidel="' + esc(m.key) + '" aria-label="Löschen">✕</button></div>').join('');
@@ -1123,16 +1124,16 @@ async function kiInit() {
 }
 function kiStatus(t, err) { const s = $('#ki-st'); if (s) { s.textContent = t; s.classList.toggle('err', !!err); } }
 let REC = null;
-function micToggle() {
+function micToggle(id) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast('Spracheingabe wird hier nicht unterstützt. Nutze das Mikrofon auf der Tastatur.', 4000); $('#ki-text').focus(); return; }
+  if (!SR) { toast('Spracheingabe wird hier nicht unterstützt. Tipp ins Textfeld und nutz das Mikrofon auf der Tastatur.', 4500); const ta = document.getElementById(id); if (ta) ta.focus(); return; }
   if (REC) { REC.stop(); return; }
-  const ta = $('#ki-text'); const base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+  const ta = document.getElementById(id); if (!ta) return; const base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
   REC = new SR(); REC.lang = 'de-DE'; REC.interimResults = true; REC.continuous = true; let fin = '';
-  REC.onresult = ev => { let inter = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript + ' '; else inter += r[0].transcript; } const t = $('#ki-text'); if (t) { t.value = base + fin + inter; KI.text = t.value; } };
-  REC.onend = () => { REC = null; const m = $('#mic'); if (m) m.classList.remove('rec'); };
-  REC.onerror = ev => { if (ev.error === 'not-allowed') toast('Bitte das Mikrofon für das Videolabor erlauben.'); };
-  try { REC.start(); $('#mic').classList.add('rec'); } catch (e) { REC = null; }
+  REC.onresult = ev => { let inter = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript + ' '; else inter += r[0].transcript; } const t = document.getElementById(id); if (t) { t.value = (base + fin + inter).replace(/\s+$/, inter ? '' : ''); t.dispatchEvent(new Event('input', { bubbles: true })); } };
+  REC.onend = () => { REC = null; document.querySelectorAll('.micb.rec').forEach(m => m.classList.remove('rec')); };
+  REC.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Bitte das Mikrofon für das Videolabor erlauben (Schloss-Symbol in der Adressleiste bzw. App-Einstellungen).', 5000); else if (ev.error === 'no-speech') toast('Nichts gehört. Nochmal tippen und sprechen.'); };
+  try { REC.start(); const b = document.querySelector('.micb[data-mic="' + id + '"]'); if (b) b.classList.add('rec'); } catch (e) { REC = null; }
 }
 async function registerBlob(id, blob, name, kind) {
   const m = { key: 'ai:' + id, name, path: name, size: blob.size, mtime: Date.now(), file: blob, kind: 'audio', ai: kind, dur: 0, state: 'wait' };
@@ -1174,7 +1175,7 @@ async function kiGen() {
 }
 pane.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (b.id === 'mic') { micToggle(); return; }
+  if (b.dataset.mic) { micToggle(b.dataset.mic); return; }
   if (d.kim) { KI.text = ($('#ki-text') || {}).value || KI.text; KI.mode = d.kim; ls.set('vl:kimode', KI.mode); renderPane(); return; }
   if (d.kire) { const m = M.get(d.kire); if (m) { insertAI(m); toast('Eingefügt'); } return; }
   if (d.kidel) { const m = M.get(d.kidel); if (!m) return; if (P.audio.some(a => a.key === m.key)) { toast('Wird noch im Projekt benutzt. Erst dort löschen.'); return; } idbDel('blobs', m.key.slice(3)); M.delete(m.key); renderPane(); return; }
@@ -1324,7 +1325,7 @@ function paneText() {
   let h = '<div class="ph"><b>Texte</b><span>' + TX().length + ' im Video</span></div><div class="sec">Neuer Text am Abspielkopf</div><div class="chips">' + Object.entries(TPRESETS).map(([k, p]) => '<button class="chip" data-tnew="' + k + '">+ ' + p.n + '</button>').join('') + '</div>';
   if (TX().length) h += '<div class="sec">Im Video</div>' + TX().slice().sort((a, b) => a.start - b.start).map(x => '<button class="aitem' + (it && it.id === x.id ? ' on' : '') + '" data-tsel="' + x.id + '"><i style="background:#8b5cf6"></i><span>' + esc(x.text.replace(/\n/g, ' ') || '(leer)') + '</span><small>' + fmtT(x.start, false) + '</small></button>').join('');
   if (!it) return h + '<p class="note">Tipp: Antippen eines lila Textblocks in der Zeitleiste wählt ihn aus. Gedrückt halten verschiebt ihn.</p>';
-  h += '<div class="sec">Text</div><textarea class="kt" id="tx-text" style="min-height:80px">' + esc(it.text) + '</textarea>' +
+  h += '<div class="sec">Text</div><div class="ktw"><textarea class="kt" id="tx-text" style="min-height:80px">' + esc(it.text) + '</textarea>' + '<button class="micb" data-mic="tx-text" title="Reinsprechen" aria-label="Reinsprechen"><svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>' + '</div>' +
     '<div class="sec">Schrift</div><div class="chips">' + Object.entries(TFONTS).map(([k, f]) => '<button class="chip' + (it.font === k ? ' on' : '') + '" data-tfont="' + k + '">' + f[0] + '</button>').join('') + '</div>' +
     '<div class="sec">Stil</div><div class="chips">' + Object.entries(TSTYLES).map(([k, n]) => '<button class="chip' + (it.style === k ? ' on' : '') + '" data-tstyle="' + k + '">' + n + '</button>').join('') + '</div>' +
     '<div class="sec">Farbe</div><div class="chips">' + TCOLS.map(c => '<button class="sw' + (it.color === c ? ' on' : '') + '" data-tcol="' + c + '" style="background:' + c + '" aria-label="Farbe ' + c + '"></button>').join('') + '</div>' +
