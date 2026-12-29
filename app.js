@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '29.12.2026, 12:05';
+const APPVER = '29.12.2026, 12:20';
 // Passen Seite und Programm nicht zusammen (Zwischenspeicher hat noch die alte Seite), Seite frisch holen statt abzustürzen
 if (['b-more-gal', 't-text', 'pgrid', 'dlg-trim', 'projv'].some(id => !document.getElementById(id))) {
   const n = +(sessionStorage.getItem('vl:rl') || 0);
@@ -571,7 +571,7 @@ async function play() {
   try { await p.v.play(); } catch (e) { toast('Abspielen nicht möglich: ' + e.message); return; }
   E.playing = true; window.VL_BUSY = true; playIcon(); prepNext(); requestAnimationFrame(tick);
 }
-function pause() { E.playing = false; window.VL_BUSY = E.exporting; PL.forEach(p => p.v.pause()); AE.forEach(o => o.a.pause()); playIcon(); if (!E.exporting) { renderPane(); updCur(); prepNext(); } }
+function pause() { if (typeof VR !== 'undefined' && VR.on && VR.rec) { setTimeout(() => stopVoiceRec(), 0); } E.playing = false; window.VL_BUSY = E.exporting; PL.forEach(p => p.v.pause()); AE.forEach(o => o.a.pause()); playIcon(); if (!E.exporting) { renderPane(); updCur(); prepNext(); } }
 function advance() {
   const n = E.ci + 1; if (n >= P.clips.length) { endReached(); return; }
   const c = P.clips[E.ci], nc = P.clips[n], p = PL[E.act];
@@ -991,6 +991,7 @@ function paneAudio() {
   const kn = { voice: 'Sprecher', music: 'KI-Musik', sfx: 'Geräusch', file: 'Musik' };
   let h = '<div class="ph"><b>Audio</b><span>' + P.audio.length + ' Tonspuren</span></div>';
   h += P.audio.length ? P.audio.map(a => '<button class="aitem' + (it && it.id === a.id ? ' on' : '') + '" data-ai="' + a.id + '"><i style="background:' + col(a.kind) + '"></i><span>' + esc(a.name) + '</span><small>' + kn[a.kind] + ', ' + fmtT(a.start, false) + '</small></button>').join('') : '<p class="note">Noch keine Musik oder Sprache. Füge eine Musik-Datei hinzu oder lass dir im Reiter <b>KI</b> Sprecher, Musik oder Geräusche erzeugen.</p>';
+  h += '<div class="row"><button class="btn pri" data-act="voicerec">' + (VR.on ? 'Aufnahme stoppen' : 'Eigene Stimme aufnehmen') + '</button></div>' + tog('vr.mute', 'Video beim Aufnehmen stumm (ohne Kopfhörer empfohlen)', VR.mute) + '<p class="note">Die Aufnahme startet am Abspielkopf (' + fmtT(E.t, false) + '), das Video läuft dabei mit. Stopp tippen oder bis zum Ende laufen lassen.</p>';
   h += '<div class="row"><button class="btn" data-act="addmusic">+ Musik-Datei</button><button class="btn" data-act="toki" style="color:#d7b5ff">KI-Ton erzeugen</button></div>';
   if (it) {
     h += '<div class="sec">' + esc(it.name) + '</div>' + sl('a.vol', 'Lautstärke', 0, 2, 0.05, it.vol, 1, FMT.pct) + sl('a.fin', 'Einblenden', 0, 5, 0.1, it.fin, 0, FMT.sec) + sl('a.fout', 'Ausblenden', 0, 8, 0.1, it.fout, 0, FMT.sec) +
@@ -1009,6 +1010,7 @@ function setKey(k, v, c) {
   else if (a === 'a') { const it = P.audio.find(x => SEL && x.id === SEL.id); if (it) it[b] = v; }
   else if (a === 'E') { E[b] = v; ls.set('vl:proxy', E.useProxy); PL.forEach(p => { p.src = null; }); requestSeek(E.t); }
   else if (a === 'ki') KI[b] = v;
+  else if (a === 'vr') { VR[b] = v; ls.set('vl:vrmute', VR.mute); }
   else if (a === 't') { const it = selText(); if (it) { it[b] = v; if (b === 'dur') it.dur = Math.min(v, Math.max(0.2, total() - it.start)); textRefresh(); if (b === 'dur') renderTL(); } }
 }
 pane.addEventListener('input', e => {
@@ -1051,6 +1053,7 @@ pane.addEventListener('click', e => {
     case 'kfdel': { const tt = localT(c); let bi = -1, bd = 1e9; c.kf.forEach((k, i) => { const dd = Math.abs(k.t - tt); if (dd < bd) { bd = dd; bi = i; } }); if (bi >= 0) { const [k] = c.kf.splice(bi, 1); if (!c.kf.length) c.pos = { x: k.x, y: k.y, z: k.z }; } commit(); render(); renderTL(); renderPane(); break; }
     case 'kfclear': { const p = posNow(c); c.kf = []; c.pos = { x: p.x, y: p.y, z: p.z }; commit(); renderTL(); renderPane(); break; }
     case 'addmusic': $('#in-music').click(); break;
+    case 'voicerec': startVoiceRec(); break;
     case 'toki': showTab('ki'); break;
     case 'aplayhead': { const it = P.audio.find(a => SEL && a.id === SEL.id); if (it) { it.start = E.t; commit(); renderTL(); renderPane(); } break; }
     case 'toproj': switchView('proj'); break;
@@ -1359,6 +1362,62 @@ glc.addEventListener('pointermove', e => { if (!tdrag) return; const r = glc.get
 const tdEnd = () => { if (!tdrag) return; tdrag = null; commit(); };
 glc.addEventListener('pointerup', tdEnd, true); glc.addEventListener('pointercancel', tdEnd, true);
 $('#t-text').onclick = () => addText('head');
+
+// ---------- Eigene Stimme aufnehmen (Kommentar über das Video) ----------
+const VR = { on: false, stream: null, rec: null, chunks: [], t0: 0, recAt: 0, playAt: 0, an: null, raf: 0, mute: ls.get('vl:vrmute', true), cancel: false };
+function vrOverlay(html) { let o = $('#vrov'); if (!o) { o = document.createElement('div'); o.id = 'vrov'; $('#stage').appendChild(o); } o.innerHTML = html; o.hidden = !html; }
+async function startVoiceRec() {
+  if (VR.on) return stopVoiceRec();
+  if (!P.clips.length) { toast('Erst Clips in die Zeitleiste holen.'); return; }
+  if (missingKeys().length) { toast('Erst die Videos verbinden (Ordner oder Galerie), dann aufnehmen.'); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Aufnehmen wird von diesem Browser nicht unterstützt.'); return; }
+  if (E.t >= total() - 0.3) { requestSeek(0); setScroll(0); }
+  pause(); audioInit();
+  try { VR.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { toast(e.name === 'NotAllowedError' ? 'Bitte das Mikrofon für das Videolabor erlauben (Schloss-Symbol oben bzw. App-Einstellungen).' : 'Kein Mikrofon gefunden.', 5000); return; }
+  VR.on = true; VR.cancel = false; VR.chunks = []; window.VL_BUSY = true; renderPane();
+  // Pegelanzeige
+  try { const src = AC.createMediaStreamSource(VR.stream); VR.an = AC.createAnalyser(); VR.an.fftSize = 512; src.connect(VR.an); } catch (e) { VR.an = null; }
+  for (const n of [3, 2, 1]) { if (!VR.on) return; vrOverlay('<div class="vrcount">' + n + '</div><div class="vrhint">Gleich geht es los: Video läuft ab ' + fmtT(E.t, false) + ' mit, sprich einfach dazu.</div>'); await new Promise(r => setTimeout(r, 800)); }
+  if (!VR.on) return;
+  const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  VR.rec = new MediaRecorder(VR.stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : {});
+  VR.rec.ondataavailable = e => { if (e.data && e.data.size) VR.chunks.push(e.data); };
+  VR.rec.onstop = finishVoiceRec;
+  await new Promise(r => { VR.rec.onstart = r; VR.rec.start(500); setTimeout(r, 600); });
+  VR.recAt = performance.now(); VR.t0 = E.t;
+  if (VR.mute && spk) spk.gain.value = 0;
+  await play(); VR.playAt = performance.now();
+  if (!E.playing) { stopVoiceRec(); return; }
+  const lvl = () => {
+    if (!VR.on) return; let v = 0; if (VR.an) { const d = new Uint8Array(VR.an.fftSize); VR.an.getByteTimeDomainData(d); for (const x of d) v = Math.max(v, Math.abs(x - 128)); v = Math.min(1, v / 90); }
+    const tb = $('#vr-time'), lb = $('#vr-lvl'); if (tb) tb.textContent = 'Aufnahme ' + fmtT(E.t - VR.t0, false); if (lb) lb.style.width = Math.round(v * 100) + '%';
+    VR.raf = requestAnimationFrame(lvl);
+  };
+  vrOverlay('<div class="vrbox"><span class="vrdot"></span><b id="vr-time">Aufnahme 00:00</b><i class="vrlvl"><i id="vr-lvl"></i></i><button class="btn sm" id="vr-stop">Stopp</button><button class="btn sm" id="vr-cancel">Verwerfen</button></div>');
+  lvl();
+}
+function stopVoiceRec(cancel) {
+  if (!VR.on) return; VR.on = false; VR.cancel = !!cancel; cancelAnimationFrame(VR.raf); vrOverlay('');
+  VR.t1 = E.t; if (E.playing) pause(); if (spk) spk.gain.value = 1;
+  if (VR.rec && VR.rec.state !== 'inactive') VR.rec.stop(); else finishVoiceRec();
+}
+async function finishVoiceRec() {
+  if (VR.stream) VR.stream.getTracks().forEach(t => t.stop()); VR.stream = null; window.VL_BUSY = false;
+  const chunks = VR.chunks; VR.chunks = []; const rec = VR.rec; VR.rec = null; renderPane();
+  if (VR.cancel || !chunks.length) { if (VR.cancel) toast('Aufnahme verworfen'); return; }
+  const blob = new Blob(chunks, { type: (rec && rec.mimeType || 'audio/webm').split(';')[0] });
+  const n = P.audio.filter(a => a.kind === 'voice' && /^Meine Stimme/.test(a.name)).length + 1; const name = 'Meine Stimme ' + n;
+  const id = uid(); idbPut('blobs', id, { blob, name, kind: 'voice' });
+  const m = await registerBlob(id, blob, name, 'voice'); if (!m.dur) { toast('Die Aufnahme konnte nicht gelesen werden.'); return; }
+  const lead = Math.max(0, (VR.playAt - VR.recAt) / 1000 - 0.05);
+  const dur = Math.max(0.2, Math.min(m.dur - lead, (VR.t1 || E.t) - VR.t0 + 0.2));
+  const it = { id: uid(), key: m.key, name, kind: 'voice', start: VR.t0, in: lead, dur, vol: 1.2, fin: 0, fout: 0.1 };
+  P.audio.push(it); SEL = { type: 'audio', id: it.id }; commit(); renderTL(); showTab('audio');
+  toast(name + ' (' + fmtT(dur, false) + ') eingefügt. Musik wird darunter automatisch leiser.', 4000);
+}
+document.addEventListener('click', e => { if (e.target.id === 'vr-stop') stopVoiceRec(); else if (e.target.id === 'vr-cancel') stopVoiceRec(true); });
+$('#t-voice').onclick = startVoiceRec;
 
 // ---------- Ansicht, Tastatur, Start ----------
 function switchView(v) {
