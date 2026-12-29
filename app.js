@@ -1,7 +1,7 @@
 // Videolabor – einfacher Videoschnitt mit Looks, Reframing und KI-Ton. Alles läuft lokal im Browser.
 {
 'use strict';
-const APPVER = '29.12.2026, 12:20';
+const APPVER = '29.12.2026, 12:45';
 // Passen Seite und Programm nicht zusammen (Zwischenspeicher hat noch die alte Seite), Seite frisch holen statt abzustürzen
 if (['b-more-gal', 't-text', 'pgrid', 'dlg-trim', 'projv'].some(id => !document.getElementById(id))) {
   const n = +(sessionStorage.getItem('vl:rl') || 0);
@@ -33,6 +33,16 @@ const VEXT = 'mp4 mov m4v webm mkv 3gp'.split(' ');
 const AEXT = 'mp3 m4a aac wav ogg oga opus flac weba'.split(' ');
 const ext = n => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1).toLowerCase(); };
 const M = new Map();            // key -> Medium
+// Eigene, frei verwendbare Hintergrundmusik (im Videolabor komponiert, liegt im Ordner musik/)
+const LIBMUSIC = [
+  { id: 'lofi', n: 'Lo-Fi Chill', cat: 'Chillig', d: 'Entspannte Beats mit E-Piano und Plattenknistern, 78 BPM', dur: 100.99 },
+  { id: 'sunset', n: 'Sonnenuntergang', cat: 'Chillig', d: 'Ruhige Flächen und gezupfte Melodie, ohne harte Drums, 72 BPM', dur: 96.6 },
+  { id: 'summer', n: 'Sommer Groove', cat: 'Peppig', d: 'Gute Laune mit Gitarre, Klatschen und Pfeif-Melodie, 112 BPM', dur: 86.96 },
+  { id: 'offroad', n: 'Offroad Drive', cat: 'Peppig', d: 'Treibend und rockig, für Action und Fahrszenen, 124 BPM', dur: 94.3 },
+  { id: 'electro', n: 'Elektro Energie', cat: 'Elektro', d: 'Pumpender Elektro-Beat mit Aufbau und Drop, 128 BPM', dur: 99.53 },
+  { id: 'epic', n: 'Episch', cat: 'Episch', d: 'Filmisch mit Streichern, Klavier und Trommeln, 90 BPM', dur: 88.87 },
+];
+for (const t of LIBMUSIC) M.set('lib:' + t.id, { key: 'lib:' + t.id, name: t.n, path: 'musik/' + t.id + '.mp3', size: 0, mtime: 0, file: null, url: 'musik/' + t.id + '.mp3', kind: 'audio', lib: true, dur: t.dur, state: 'ok' });
 const mkey = f => f.name + '|' + f.size + '|' + f.lastModified;
 const goproId = n => { const m = /^G[A-Z](\d{6})\./i.exec(n); return m ? m[1] : null; };
 const proxies = new Map();      // GoPro-ID -> LRV-Datei
@@ -106,7 +116,7 @@ const resLabel = (w, h) => { const s = Math.max(w, h); return s >= 5000 ? '5.3K'
 // ---------- Medien-Ansicht ----------
 const grid = $('#grid');
 function libList() {
-  let a = [...M.values()].filter(m => !m.ai);
+  let a = [...M.values()].filter(m => !m.ai && !m.lib);
   if (LIB.filter === 'video') a = a.filter(m => m.kind === 'video'); else if (LIB.filter === 'audio') a = a.filter(m => m.kind === 'audio'); else if (LIB.filter === 'in') a = a.filter(m => P.clips.some(c => c.key === m.key) || P.audio.some(x => x.key === m.key));
   const s = LIB.sort; a.sort((x, y) => s === 'new' ? y.mtime - x.mtime : s === 'old' ? x.mtime - y.mtime : s === 'long' ? y.dur - x.dur : x.path.localeCompare(y.path, 'de', { numeric: true }));
   return a;
@@ -128,7 +138,7 @@ function tileInner(m) {
   return fr + '<div class="badges">' + b.join('') + '</div>' + (m.state !== 'bad' ? '<span class="num">' + (si >= 0 ? si + 1 : '') + '</span>' : '') + (m.kind === 'video' && m.state === 'ok' ? '<span class="cut" role="button" aria-label="Ausschnitt wählen" title="Ausschnitt wählen"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></span>' : '') + '</div><span class="nm">' + esc(m.name) + '</span>';
 }
 function renderLib() {
-  const list = libList(), any = [...M.values()].some(m => !m.ai);
+  const list = libList(), any = [...M.values()].some(m => !m.ai && !m.lib);
   $('#empty').hidden = any; $('#lbar').hidden = !any;
   grid.querySelectorAll('.tile').forEach(t => t.remove());
   const frag = document.createDocumentFragment();
@@ -306,7 +316,7 @@ function onInput(e) { const fl = [...e.target.files]; e.target.value = ''; if (!
 $('#o-folder').onclick = $('#b-more-folder').onclick = pickFolder;
 $('#o-files').onclick = $('#b-more-files').onclick = () => $('#in-files').click();
 $('#o-gal').onclick = $('#b-more-gal').onclick = () => $('#in-gal').click();
-$('#b-clear').onclick = () => { for (const [k, m] of M) if (!m.ai && !P.clips.some(c => c.key === k) && !P.audio.some(a => a.key === k)) M.delete(k); LIB.sel = []; renderLib(); };
+$('#b-clear').onclick = () => { for (const [k, m] of M) if (!m.ai && !m.lib && !P.clips.some(c => c.key === k) && !P.audio.some(a => a.key === k)) M.delete(k); LIB.sel = []; renderLib(); };
 (async () => {
   if (!canPickDir) return; await idbReady; const dh = await idbGet('kv', 'lastDir'); if (!dh) return;
   const r = $('#recent'); r.hidden = false; r.innerHTML = '<button class="btn pri" id="o-last">Zuletzt geöffnet: „' + esc(dh.name) + '“ wieder öffnen</button>';
@@ -564,6 +574,7 @@ async function play() {
   if (!P.clips.length) return;
   const miss = missingKeys(); if (miss.length) { toast('Es fehlen noch Dateien. Öffne den Ordner mit den Originalen.'); return; }
   audioInit(); if (AC && AC.state === 'suspended') await AC.resume();
+  { const els = P.audio.map(aEl).filter(Boolean).filter(o => o.a.readyState < 3); if (els.length) { if (E.exporting) $('#bz-n').textContent = 'Musik wird geladen …'; await Promise.race([Promise.all(els.map(o => new Promise(r => { o.a.addEventListener('canplaythrough', r, { once: true }); o.a.addEventListener('error', r, { once: true }); o.a.load(); }))), new Promise(r => setTimeout(r, 6000))]); } }
   if (E.t >= total() - 0.05) { requestSeek(0); await new Promise(r => setTimeout(r, 120)); }
   const L = locate(E.t); E.ci = L.i; const p = PL[E.act];
   setSrc(p, M.get(L.c.key)); if (Math.abs(p.v.currentTime - L.lt) > 0.05) setTime(p, L.lt);
@@ -606,7 +617,7 @@ $('#b-start').onclick = () => { pause(); requestSeek(0); setScroll(0); };
 const AE = new Map();
 const isMusic = it => it.kind === 'music' || it.kind === 'file';
 function aEl(it) {
-  let o = AE.get(it.id); const m = M.get(it.key); if (!m || !m.file) return null;
+  let o = AE.get(it.id); const m = M.get(it.key); if (!m || (!m.file && !m.lib)) return null;
   if (!o) { const a = new Audio(); a.preload = 'auto'; a.src = urlOf(m); o = { a, g: null }; if (AC) { try { o.g = AC.createGain(); AC.createMediaElementSource(a).connect(o.g); o.g.connect(master); } catch (e) {} } AE.set(it.id, o); }
   return o;
 }
@@ -617,7 +628,7 @@ function syncAudio() {
   for (const it of P.audio) {
     const o = aEl(it); if (!o) continue; const lt = E.t - it.start; const on = lt >= 0 && lt < it.dur && E.t < T;
     if (on) {
-      const want = it.in + lt;
+      let want = it.in + lt; const md = M.get(it.key); if (it.loop && md && md.dur) want = want % md.dur; o.a.loop = !!it.loop;
       if (o.a.paused) { o.a.currentTime = want; o.a.play().catch(() => {}); } else if (Math.abs(o.a.currentTime - want) > 0.25) o.a.currentTime = want;
       let g = it.vol; if (it.fin > 0) g *= Math.min(1, lt / it.fin); if (it.fout > 0) g *= Math.min(1, (it.dur - lt) / it.fout); if (isMusic(it)) g *= E.duck;
       if (o.g) o.g.gain.value = g; else o.a.volume = clamp(g, 0, 1);
@@ -653,7 +664,7 @@ function renderTL() {
     o += '<div class="ot' + (c.mute || !c.vol || !P.origVol ? ' mute' : '') + (isCur ? ' cur' : '') + '" data-i="' + i + '" style="left:' + L + 'px;width:' + Wd + 'px"><canvas data-wk="' + esc(c.key) + '" data-t0="' + c.in + '" data-t1="' + c.out + '"></canvas>' + (c.mute ? '<span>stumm</span>' : '') + '</div>';
   });
   v += '</div>'; o += '</div>';
-  const row = (k, n) => { let s = '<div class="trk ' + k + '">' + lab(n); for (const it of P.audio) { if ((k === 'a2') !== isMusic(it)) continue; const m = M.get(it.key); if (m) wantWave(m); const on = SEL && SEL.type === 'audio' && SEL.id === it.id; s += '<div class="au ' + it.kind + (on ? ' on' : '') + '" data-a="' + it.id + '" style="left:' + (pad + it.start * TL.pps) + 'px;width:' + Math.max(6, it.dur * TL.pps) + 'px"><canvas data-wk="' + esc(it.key) + '" data-t0="' + it.in + '" data-t1="' + (it.in + it.dur) + '"></canvas><span>' + esc(it.name) + '</span>' + (on ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>'; } return s + '</div>'; };
+  const row = (k, n) => { let s = '<div class="trk ' + k + '">' + lab(n); for (const it of P.audio) { if ((k === 'a2') !== isMusic(it)) continue; const m = M.get(it.key); if (m) wantWave(m); const on = SEL && SEL.type === 'audio' && SEL.id === it.id; s += '<div class="au ' + it.kind + (on ? ' on' : '') + '" data-a="' + it.id + '" style="left:' + (pad + it.start * TL.pps) + 'px;width:' + Math.max(6, it.dur * TL.pps) + 'px"><canvas data-wk="' + esc(it.key) + '" data-t0="' + it.in + '" data-t1="' + (it.in + it.dur) + '"' + (it.loop ? ' data-loop="1"' : '') + '></canvas><span>' + esc(it.name) + '</span>' + (on ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>'; } return s + '</div>'; };
   const lanes = [], laneOf = {}; for (const it of TX().slice().sort((a, b) => a.start - b.start)) { let l = lanes.findIndex(e => e <= it.start + 0.01); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = it.start + it.dur; laneOf[it.id] = l; } const nl = Math.max(1, lanes.length);
   let tx = '<div class="trk tx">' + lab('Text'); for (const it of TX()) { const on = SEL && SEL.type === 'text' && SEL.id === it.id; tx += '<div class="txb' + (on ? ' on' : '') + '" data-x="' + it.id + '" style="left:' + (pad + it.start * TL.pps) + 'px;width:' + Math.max(6, it.dur * TL.pps) + 'px;top:' + (laneOf[it.id] * 100 / nl) + '%;height:' + (100 / nl) + '%;bottom:auto"><span>' + esc(it.text.replace(/\n/g, ' ') || '(leer)') + '</span>' + (on ? '<span class="hd l" data-h="l"></span><span class="hd r" data-h="r"></span>' : '') + '</div>'; } tx += '</div>';
   tli.innerHTML = r + tx + v + o + row('a1', 'Sprache') + row('a2', 'Musik');
@@ -706,7 +717,7 @@ function audioDragFns(it, side, x0, el) {
       const dx = ev.clientX - x0; if (Math.abs(dx) > 3) DR.moved = true; const d = dx / TL.pps;
       if (!side) it.start = Math.max(0, o.start + d);
       else if (side === 'l') { const dd = clamp(d, it.key ? -Math.min(o.in, o.start) : -o.start, o.dur - 0.2); it.in = o.in + dd; it.start = o.start + dd; it.dur = o.dur - dd; }
-      else it.dur = clamp(o.dur + d, 0.2, it.key ? (m ? m.dur : o.in + o.dur) - it.in : 600);
+      else it.dur = clamp(o.dur + d, 0.2, it.key && !it.loop ? (m ? m.dur : o.in + o.dur) - it.in : 600);
       el.style.left = (padL() + it.start * TL.pps) + 'px'; el.style.width = Math.max(6, it.dur * TL.pps) + 'px';
     },
     end: () => { if (!it.key) { delete it.in; tcSig = ''; render(); } commit(); renderTL(); renderPane(); }
@@ -761,7 +772,7 @@ tli.addEventListener('pointerdown', e => {
 
 // ---------- Wellenformen ----------
 const WAVE = new Map(); const WRATE = 50; const waveQ = []; let waveBusy = false;
-function wantWave(m) { if (!m || WAVE.has(m.key) || m.state === 'bad') return; if (!m.file) { WAVE.set(m.key, 'offline'); idbReady.then(() => idbGet('wave', m.key)).then(w => { if (w) { WAVE.set(m.key, w); tli.querySelectorAll('canvas[data-wk="' + CSS.escape(m.key) + '"]').forEach(drawWave); } else WAVE.delete(m.key); }); return; } WAVE.set(m.key, 'busy'); waveQ.push(m); pumpWave(); }
+function wantWave(m) { if (!m || WAVE.has(m.key) || m.state === 'bad') return; if (!m.file && !m.lib) { WAVE.set(m.key, 'offline'); idbReady.then(() => idbGet('wave', m.key)).then(w => { if (w) { WAVE.set(m.key, w); tli.querySelectorAll('canvas[data-wk="' + CSS.escape(m.key) + '"]').forEach(drawWave); } else WAVE.delete(m.key); }); return; } WAVE.set(m.key, 'busy'); waveQ.push(m); pumpWave(); }
 async function pumpWave() {
   if (waveBusy) return; waveBusy = true; await idbReady;
   while (waveQ.length) {
@@ -776,11 +787,11 @@ function drawWave(cv) {
   const w = WAVE.get(cv.dataset.wk); const box = cv.parentElement; const W = Math.min(4096, Math.round(box.clientWidth * (devicePixelRatio || 1))), H = Math.round(box.clientHeight * (devicePixelRatio || 1));
   if (!W || !H) return; cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
   if (!w || typeof w !== 'object') return;
-  const pk = w.peaks, t0 = +cv.dataset.t0, t1 = +cv.dataset.t1, mid = H / 2;
+  const pk = w.peaks, t0 = +cv.dataset.t0, t1 = +cv.dataset.t1, mid = H / 2, LN = cv.dataset.loop ? pk.length - 1 : 0;
   g.fillStyle = box.classList.contains('ot') ? 'rgba(150,185,255,.85)' : 'rgba(255,255,255,.45)';
   for (let x = 0; x < W; x++) {
     const a = Math.floor((t0 + (t1 - t0) * x / W) * WRATE), b = Math.max(a + 1, Math.floor((t0 + (t1 - t0) * (x + 1) / W) * WRATE)); let mx = 0;
-    for (let q = a; q < b && q < pk.length; q++) if (pk[q] > mx) mx = pk[q];
+    for (let q = a; q < b && (LN || q < pk.length); q++) { const v = pk[LN ? q % LN : q]; if (v > mx) mx = v; }
     const hh = Math.sqrt(mx / 255) * (H * 0.46); if (hh > 0.3) g.fillRect(x, mid - hh, 1, hh * 2);
   }
 }
@@ -791,6 +802,7 @@ function peaksInto(buf, out, startBucket) {
 }
 const decodeLow = ab => new OfflineAudioContext(1, 1, 8000).decodeAudioData(ab);
 async function computeWave(m) {
+  if (m.lib) { const buf = await decodeLow(await (await fetch(m.url)).arrayBuffer()); const out = new Uint8Array(Math.ceil(buf.duration * WRATE) + 1); peaksInto(buf, out, 0); return { peaks: out }; }
   const dur = m.dur || 0;
   if (m.kind === 'video' && /\.(mp4|mov|m4v)$/i.test(m.name)) { const r = await waveMp4(m.file, dur); if (r) return r; }
   if (m.file.size > 150e6) return null;
@@ -874,7 +886,7 @@ function moveSel(d) {
 $('#t-split').onclick = splitAt; $('#t-del').onclick = delSel; $('#t-dup').onclick = dupSel;
 $('#t-left').onclick = () => moveSel(-1); $('#t-right').onclick = () => moveSel(1);
 $('#t-add').onclick = () => switchView('lib');
-$('#t-music').onclick = () => $('#in-music').click();
+$('#t-music').onclick = () => { showTab('audio'); setTimeout(() => { const el = $('#libsec'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 50); };
 $('#t-ki').onclick = () => showTab('ki');
 $('#nocl-go').onclick = () => switchView('lib');
 $('#in-music').addEventListener('change', async e => {
@@ -988,13 +1000,17 @@ function syncFrameSliders(c) { const p = posNow(c); [['p.z', p.z, FMT.z], ['p.x'
 function paneAudio() {
   const it = SEL && SEL.type === 'audio' ? P.audio.find(a => a.id === SEL.id) : null;
   const col = k => k === 'voice' ? 'var(--vo)' : k === 'sfx' ? 'var(--fx)' : 'var(--mu)';
-  const kn = { voice: 'Sprecher', music: 'KI-Musik', sfx: 'Geräusch', file: 'Musik' };
+  const kn = { voice: 'Sprecher', music: 'Musik', sfx: 'Geräusch', file: 'Musik' };
   let h = '<div class="ph"><b>Audio</b><span>' + P.audio.length + ' Tonspuren</span></div>';
   h += P.audio.length ? P.audio.map(a => '<button class="aitem' + (it && it.id === a.id ? ' on' : '') + '" data-ai="' + a.id + '"><i style="background:' + col(a.kind) + '"></i><span>' + esc(a.name) + '</span><small>' + kn[a.kind] + ', ' + fmtT(a.start, false) + '</small></button>').join('') : '<p class="note">Noch keine Musik oder Sprache. Füge eine Musik-Datei hinzu oder lass dir im Reiter <b>KI</b> Sprecher, Musik oder Geräusche erzeugen.</p>';
   h += '<div class="row"><button class="btn pri" data-act="voicerec">' + (VR.on ? 'Aufnahme stoppen' : 'Eigene Stimme aufnehmen') + '</button></div>' + tog('vr.mute', 'Video beim Aufnehmen stumm (ohne Kopfhörer empfohlen)', VR.mute) + '<p class="note">Die Aufnahme startet am Abspielkopf (' + fmtT(E.t, false) + '), das Video läuft dabei mit. Stopp tippen oder bis zum Ende laufen lassen.</p>';
-  h += '<div class="row"><button class="btn" data-act="addmusic">+ Musik-Datei</button><button class="btn" data-act="toki" style="color:#d7b5ff">KI-Ton erzeugen</button></div>';
+  const cats = [...new Set(LIBMUSIC.map(t => t.cat))]; const cat = LIBCAT.cur || cats[0];
+  h += '<div class="sec" id="libsec">Musik-Bibliothek (frei verwendbar)</div><div class="chips">' + cats.map(c => '<button class="chip' + (c === cat ? ' on' : '') + '" data-lcat="' + c + '">' + c + '</button>').join('') + '</div>' +
+    LIBMUSIC.filter(t => t.cat === cat).map(t => '<div class="aitem libt"><button class="ib" data-lprev="' + t.id + '" aria-label="Vorhören">' + (LIBCAT.playing === t.id ? '<svg class="i" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>' : '<svg class="i" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>') + '</button><span><b>' + esc(t.n) + '</b><br><small>' + esc(t.d) + '</small></span><button class="btn sm pri" data-ladd="' + t.id + '">Einfügen</button></div>').join('') +
+    '<p class="note">Die Stücke wurden für das Videolabor komponiert und gehören dir: frei für YouTube, Instagram und Co., ohne Namensnennung. Sie laufen automatisch in Schleife bis zum Videoende.</p>';
+  h += '<div class="row"><button class="btn" data-act="addmusic">+ Eigene Musik-Datei</button><button class="btn" data-act="toki" style="color:#d7b5ff">KI-Ton erzeugen</button></div>';
   if (it) {
-    h += '<div class="sec">' + esc(it.name) + '</div>' + sl('a.vol', 'Lautstärke', 0, 2, 0.05, it.vol, 1, FMT.pct) + sl('a.fin', 'Einblenden', 0, 5, 0.1, it.fin, 0, FMT.sec) + sl('a.fout', 'Ausblenden', 0, 8, 0.1, it.fout, 0, FMT.sec) +
+    h += '<div class="sec">' + esc(it.name) + '</div>' + (it.key && it.key.startsWith('lib:') || it.loop ? tog('a.loop', 'Wiederholen bis zum Videoende', !!it.loop) : '') + sl('a.vol', 'Lautstärke', 0, 2, 0.05, it.vol, 1, FMT.pct) + sl('a.fin', 'Einblenden', 0, 5, 0.1, it.fin, 0, FMT.sec) + sl('a.fout', 'Ausblenden', 0, 8, 0.1, it.fout, 0, FMT.sec) +
       '<p class="note">In der Zeitleiste den markierten Ton ziehen, um ihn zu verschieben, oder an den Griffen kürzen.</p><div class="row"><button class="btn" data-act="aplayhead">An Abspielkopf setzen</button><button class="btn" data-act="split">Teilen</button><button class="btn" data-act="del">Löschen</button></div>';
   }
   h += '<div class="sec">Mischung</div>' + tog('P.duck', 'Musik leiser, wenn der Sprecher redet', P.duck);
@@ -1418,6 +1434,25 @@ async function finishVoiceRec() {
 }
 document.addEventListener('click', e => { if (e.target.id === 'vr-stop') stopVoiceRec(); else if (e.target.id === 'vr-cancel') stopVoiceRec(true); });
 $('#t-voice').onclick = startVoiceRec;
+
+// ---------- Musik-Bibliothek ----------
+const LIBCAT = { cur: null, playing: null, a: null };
+function libStop() { if (LIBCAT.a) { LIBCAT.a.pause(); } LIBCAT.playing = null; }
+pane.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.lcat) { LIBCAT.cur = d.lcat; libStop(); renderPane(); return; }
+  if (d.lprev) {
+    if (LIBCAT.playing === d.lprev) { libStop(); renderPane(); return; }
+    if (E.playing) pause(); if (!LIBCAT.a) { LIBCAT.a = new Audio(); LIBCAT.a.onended = () => { LIBCAT.playing = null; if (curTab === 'audio') renderPane(); }; }
+    LIBCAT.a.src = 'musik/' + d.lprev + '.mp3'; LIBCAT.a.currentTime = 0; LIBCAT.a.play().catch(() => toast('Vorhören nicht möglich. Bist du online?')); LIBCAT.playing = d.lprev; renderPane(); return;
+  }
+  if (d.ladd) {
+    libStop(); const t = LIBMUSIC.find(x => x.id === d.ladd); if (!t) return; const T = total();
+    const it = { id: uid(), key: 'lib:' + t.id, name: t.n, kind: 'music', start: 0, in: 0, dur: T > 0 ? T : t.dur, vol: 0.55, fin: 1, fout: 2.5, loop: true };
+    P.audio.push(it); SEL = { type: 'audio', id: it.id }; commit(); renderTL(); renderPane(); toast('„' + t.n + '“ liegt jetzt unter dem ganzen Video'); return;
+  }
+});
+pane.addEventListener('change', e => { if (e.target.dataset.tg === 'a.loop') { const it = P.audio.find(x => SEL && x.id === SEL.id); const m = it && M.get(it.key); if (it && !it.loop && m && m.dur) { it.dur = Math.min(it.dur, m.dur - it.in); commit(); renderTL(); } } });
 
 // ---------- Ansicht, Tastatur, Start ----------
 function switchView(v) {
